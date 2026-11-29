@@ -27,5 +27,9 @@
     "@types/react-dom": "^19.0.4",
     "typescript": "^5.8.2",
     "vitest": "^3.0.8"
+  },
+  "allowScripts": {
+    "better-sqlite3@11.10.0": true,
+    "esbuild@0.28.2": true
   }
 }
