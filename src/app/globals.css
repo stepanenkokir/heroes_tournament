@@ -392,7 +392,16 @@ a {
   border-radius: 8px;
   font-weight: 600;
   font-size: 0.92rem;
+  cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.btn-primary:disabled,
+.btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 .btn-primary {
@@ -414,6 +423,18 @@ a {
 
 .btn-secondary:hover {
   background: var(--surface-hover);
+}
+
+.btn-primary:disabled:hover,
+.btn-secondary:disabled:hover {
+  transform: none;
+  box-shadow: none;
+  background: var(--parchment-bright);
+}
+
+.btn-primary:disabled:hover {
+  background: var(--cinnabar);
+  box-shadow: 0 3px 10px rgba(181, 56, 36, 0.28);
 }
 
 /* Section Blocks */

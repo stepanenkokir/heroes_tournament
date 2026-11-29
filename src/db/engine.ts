@@ -392,6 +392,12 @@ export function upsertOAuthUser(
       .where(eq(usersTable.id, existingAccount.userId))
       .get();
     if (user) {
+      if (existingAccount.handle !== input.handle) {
+        db.update(oauthAccountsTable)
+          .set({ handle: input.handle })
+          .where(eq(oauthAccountsTable.id, accountId))
+          .run();
+      }
       return user;
     }
   }
