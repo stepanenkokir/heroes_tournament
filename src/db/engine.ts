@@ -1,8 +1,9 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, or } from "drizzle-orm";
 import {
   buildGroupRoundRobinSchedule,
   buildProtocolCommentary,
   calculateEloUpdate,
+  chooseDefeatLesson,
   computeGroupStandings,
   computeVoteSnapshot,
   drawAnnouncement,
@@ -19,6 +20,8 @@ import {
   type CompletedGroupMatchRecord,
   type DisputeAnnouncement,
   type DisputeSide,
+  type HeroDefinition,
+  type HeroSkill,
   type DisputeStage,
   type GroupAssignment,
   type GroupCode,
@@ -44,6 +47,7 @@ import {
   heroSubmissionsTable,
   oauthAccountsTable,
   ratingEventsTable,
+  skillLessonsTable,
   skillsTable,
   tournamentGroupsTable,
   tournamentParticipantsTable,
@@ -68,6 +72,7 @@ export interface TournamentEditionSpec {
 
 export function clearAllTables(bundle: AppDbBundle): void {
   bundle.sqlite.exec(`
+    DELETE FROM skill_lessons;
     DELETE FROM dispute_commentaries;
     DELETE FROM hero_submissions;
     DELETE FROM user_achievements;
@@ -916,6 +921,33 @@ function recordDisputeCommentaries(
   }
 }
 
+function heroWithStoredStats(
+  heroId: string,
+  skillRows: ReadonlyArray<typeof skillsTable.$inferSelect>
+): HeroDefinition {
+  const base = HERO_BY_ID.get(heroId);
+  if (!base) {
+    throw new Error(`Unknown hero ${heroId}`);
+  }
+  const byId = new Map(skillRows.map((row) => [row.id, row]));
+  const overlay = (skill: HeroSkill): HeroSkill => {
+    const row = byId.get(skill.id);
+    if (!row) {
+      return skill;
+    }
+    return {
+      ...skill,
+      primaryStat: row.primaryStat,
+      secondaryStat: row.secondaryStat
+    };
+  };
+  return {
+    ...base,
+    dominants: base.dominants.map(overlay),
+    appeals: base.appeals.map(overlay)
+  };
+}
+
 function completeDispute(
   bundle: AppDbBundle,
   disputeRow: typeof disputesTable.$inferSelect,
@@ -933,8 +965,13 @@ function completeDispute(
 
   const modifiers = freezeDisputeVoteSnapshot(bundle, disputeRow.id, disputeRow.scheduledDate);
 
-  const heroA = HERO_BY_ID.get(disputeRow.heroAId)!;
-  const heroB = HERO_BY_ID.get(disputeRow.heroBId)!;
+  const skillRows = db
+    .select()
+    .from(skillsTable)
+    .where(or(eq(skillsTable.heroId, disputeRow.heroAId), eq(skillsTable.heroId, disputeRow.heroBId))!)
+    .all();
+  const heroA = heroWithStoredStats(disputeRow.heroAId, skillRows);
+  const heroB = heroWithStoredStats(disputeRow.heroBId, skillRows);
 
   const sim = simulateDispute({
     heroA,
@@ -1096,6 +1133,34 @@ function completeDispute(
       })
       .where(eq(tournamentsTable.id, disputeRow.tournamentId))
       .run();
+  }
+
+  if (sim.winnerSide) {
+    const loserSide = sim.winnerSide === "A" ? "B" : "A";
+    const loser = loserSide === "A" ? heroA : heroB;
+    const lesson = chooseDefeatLesson({
+      exchanges: sim.exchanges,
+      resolution: sim.resolution,
+      loserSide,
+      skills: [...loser.dominants, ...loser.appeals]
+    });
+    if (lesson) {
+      db.insert(skillLessonsTable)
+        .values({
+          id: `${disputeRow.id}:lesson`,
+          disputeId: disputeRow.id,
+          heroId: lesson.heroId,
+          skillId: lesson.skillId,
+          statKind: lesson.statKind,
+          valueBefore: lesson.valueBefore,
+          valueAfter: lesson.valueAfter
+        })
+        .run();
+      db.update(skillsTable)
+        .set({ primaryStat: lesson.valueAfter })
+        .where(eq(skillsTable.id, lesson.skillId))
+        .run();
+    }
   }
 }
 

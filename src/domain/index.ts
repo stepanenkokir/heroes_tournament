@@ -9,3 +9,4 @@ export * from "./emblems";
 export * from "./monogram";
 export * from "./voting";
 export * from "./commentary";
+export * from "./lesson";

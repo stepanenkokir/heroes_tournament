@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateEloUpdate,
+  chooseDefeatLesson,
   computeGroupStandings,
   computeVoteSnapshot,
   drawGroupsByPots,
@@ -16,6 +17,7 @@ import {
   simulateDispute,
   TOURNAMENT_THEME_IDS,
   verifyRatingLedger,
+  type ExchangeStepResult,
   type GroupAssignment,
   type HeroDefinition,
   type HeroSkill
@@ -175,6 +177,230 @@ describe("Формула диспута и домены", () => {
     expect(playoffMatch.gloryLotUsed).toBe(true);
     expect(playoffMatch.winnerSide).not.toBeNull();
     expect(playoffMatch.resolution).toBe("glory_lot");
+  });
+});
+
+function lessonExchange(
+  patch: Partial<ExchangeStepResult> & Pick<ExchangeStepResult, "dominantSkillId" | "appealSkillId">
+): ExchangeStepResult {
+  return {
+    step: 1,
+    phase: "main",
+    attackerSide: "A",
+    defenderSide: "B",
+    dominantDomain: "reason",
+    appealDomain: "word",
+    affinity: 1,
+    jitter: 1,
+    rawPress: 40,
+    effectivePress: 40,
+    rawHold: 40,
+    acclaim: 0,
+    retention: 40,
+    decisiveAccepted: null,
+    ...patch
+  };
+}
+
+function lessonSkill(
+  id: string,
+  kind: HeroSkill["kind"],
+  primary: number,
+  slot = 1
+): HeroSkill {
+  return {
+    id,
+    heroId: "loser",
+    kind,
+    slot,
+    title: id,
+    description: id,
+    domain: "reason",
+    primaryStat: primary,
+    secondaryStat: 50
+  };
+}
+
+describe("Урок поражения", () => {
+  const strike = lessonSkill("strike", "dominant", 70);
+  const shield = lessonSkill("shield", "appeal", 80, 2);
+
+  it("качает удар, который не пробил, а не щит с меньшим провалом", () => {
+    const lesson = chooseDefeatLesson({
+      resolution: "main",
+      loserSide: "A",
+      skills: [strike, shield],
+      exchanges: [
+        lessonExchange({
+          attackerSide: "A",
+          defenderSide: "B",
+          dominantSkillId: strike.id,
+          appealSkillId: "opp-shield",
+          effectivePress: 30,
+          rawHold: 42,
+          acclaim: 0
+        }),
+        lessonExchange({
+          attackerSide: "B",
+          defenderSide: "A",
+          dominantSkillId: "opp-strike",
+          appealSkillId: shield.id,
+          acclaim: 3
+        })
+      ]
+    });
+
+    expect(lesson).toEqual({
+      heroId: "loser",
+      skillId: strike.id,
+      statKind: "primary",
+      valueBefore: 70,
+      valueAfter: 71
+    });
+  });
+
+  it("качает щит, который отдал больше славы, и не считает провалом удар, который уже пробил", () => {
+    const lesson = chooseDefeatLesson({
+      resolution: "main",
+      loserSide: "A",
+      skills: [strike, shield],
+      exchanges: [
+        lessonExchange({
+          attackerSide: "A",
+          defenderSide: "B",
+          dominantSkillId: strike.id,
+          appealSkillId: "opp-shield",
+          effectivePress: 55,
+          rawHold: 40,
+          acclaim: 15
+        }),
+        lessonExchange({
+          attackerSide: "B",
+          defenderSide: "A",
+          dominantSkillId: "opp-strike",
+          appealSkillId: shield.id,
+          acclaim: 8
+        })
+      ]
+    });
+
+    expect(lesson?.skillId).toBe(shield.id);
+    expect(lesson?.valueAfter).toBe(81);
+  });
+
+  it("при равном провале берёт меньшую цифру, а при равных цифрах щит раньше удара", () => {
+    const weakStrike = lessonSkill("weak-strike", "dominant", 40, 1);
+    const strongShield = lessonSkill("strong-shield", "appeal", 60, 1);
+    const byStat = chooseDefeatLesson({
+      resolution: "main",
+      loserSide: "B",
+      skills: [weakStrike, strongShield],
+      exchanges: [
+        lessonExchange({
+          attackerSide: "B",
+          defenderSide: "A",
+          dominantSkillId: weakStrike.id,
+          appealSkillId: "opp-shield",
+          effectivePress: 20,
+          rawHold: 28,
+          acclaim: 0
+        }),
+        lessonExchange({
+          step: 2,
+          attackerSide: "A",
+          defenderSide: "B",
+          dominantSkillId: "opp-strike",
+          appealSkillId: strongShield.id,
+          acclaim: 8
+        })
+      ]
+    });
+    expect(byStat?.skillId).toBe(weakStrike.id);
+
+    const tiedStrike = lessonSkill("tied-strike", "dominant", 50, 3);
+    const tiedShield = lessonSkill("tied-shield", "appeal", 50, 4);
+    const byKind = chooseDefeatLesson({
+      resolution: "main",
+      loserSide: "A",
+      skills: [tiedStrike, tiedShield],
+      exchanges: [
+        lessonExchange({
+          attackerSide: "A",
+          defenderSide: "B",
+          dominantSkillId: tiedStrike.id,
+          appealSkillId: "opp-shield",
+          effectivePress: 10,
+          rawHold: 16,
+          acclaim: 0
+        }),
+        lessonExchange({
+          attackerSide: "B",
+          defenderSide: "A",
+          dominantSkillId: "opp-strike",
+          appealSkillId: tiedShield.id,
+          acclaim: 6
+        })
+      ]
+    });
+    expect(byKind?.skillId).toBe(tiedShield.id);
+  });
+
+  it("смотрит только решившую фазу и не упирается в 90", () => {
+    const capped = lessonSkill("capped", "dominant", 90);
+    const sealedShield = lessonSkill("sealed-shield", "appeal", 44, 2);
+    const lesson = chooseDefeatLesson({
+      resolution: "sealed_extra",
+      loserSide: "A",
+      skills: [capped, sealedShield],
+      exchanges: [
+        lessonExchange({
+          phase: "main",
+          attackerSide: "A",
+          defenderSide: "B",
+          dominantSkillId: capped.id,
+          appealSkillId: "opp-shield",
+          effectivePress: 1,
+          rawHold: 80,
+          acclaim: 0
+        }),
+        lessonExchange({
+          phase: "sealed_extra",
+          attackerSide: "B",
+          defenderSide: "A",
+          dominantSkillId: "opp-strike",
+          appealSkillId: sealedShield.id,
+          acclaim: 4
+        })
+      ]
+    });
+
+    expect(lesson).toMatchObject({ skillId: sealedShield.id, valueBefore: 44, valueAfter: 45 });
+
+    const pastNinety = chooseDefeatLesson({
+      resolution: "glory_lot",
+      loserSide: "A",
+      skills: [capped],
+      exchanges: [
+        lessonExchange({
+          phase: "main",
+          dominantSkillId: capped.id,
+          appealSkillId: "ignored",
+          acclaim: 30
+        }),
+        lessonExchange({
+          phase: "decisive",
+          attackerSide: "A",
+          defenderSide: "B",
+          dominantSkillId: capped.id,
+          appealSkillId: "opp-shield",
+          effectivePress: 10,
+          rawHold: 12,
+          acclaim: 0,
+          decisiveAccepted: false
+        })
+      ]
+    });
+    expect(pastNinety).toMatchObject({ skillId: capped.id, valueBefore: 90, valueAfter: 91 });
   });
 });
 

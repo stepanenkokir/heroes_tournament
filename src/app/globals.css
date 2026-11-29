@@ -1641,6 +1641,13 @@ a {
   color: var(--gold-seal);
 }
 
+.protocol-lesson {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
 .elo-proof-card__header {
   display: flex;
   justify-content: space-between;

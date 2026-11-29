@@ -204,6 +204,16 @@ export const heroSubmissionsTable = sqliteTable("hero_submissions", {
   createdAt: text("created_at").notNull()
 });
 
+export const skillLessonsTable = sqliteTable("skill_lessons", {
+  id: text("id").primaryKey(),
+  disputeId: text("dispute_id").notNull(),
+  heroId: text("hero_id").notNull(),
+  skillId: text("skill_id").notNull(),
+  statKind: text("stat_kind").notNull(), // "primary"
+  valueBefore: integer("value_before").notNull(),
+  valueAfter: integer("value_after").notNull()
+});
+
 export const disputeCommentariesTable = sqliteTable("dispute_commentaries", {
   id: text("id").primaryKey(),
   disputeId: text("dispute_id").notNull(),

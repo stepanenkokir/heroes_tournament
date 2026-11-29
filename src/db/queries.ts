@@ -26,6 +26,7 @@ import {
   heroSubmissionsTable,
   oauthAccountsTable,
   ratingEventsTable,
+  skillLessonsTable,
   skillsTable,
   tournamentParticipantsTable,
   tournamentsTable,
@@ -41,6 +42,16 @@ export type ExchangeRow = typeof disputeExchangesTable.$inferSelect;
 export type RatingEventRow = typeof ratingEventsTable.$inferSelect;
 export type VoteSnapshotRow = typeof disputeVoteSnapshotsTable.$inferSelect;
 export type CommentaryRow = typeof disputeCommentariesTable.$inferSelect;
+export type SkillLessonRow = typeof skillLessonsTable.$inferSelect;
+
+export interface SkillLessonView {
+  heroId: string;
+  skillId: string;
+  statKind: "primary";
+  valueBefore: number;
+  valueAfter: number;
+  skill: SkillRow;
+}
 export type UserRow = typeof usersTable.$inferSelect;
 
 export interface AnnouncedSkillPairView {
@@ -69,6 +80,7 @@ export interface DisputeCardView {
   skillsB: SkillRow[];
   voteSnapshots: HydratedVoteShiftView[];
   liveBallotsCount: number;
+  lesson: SkillLessonView | null;
 }
 
 export interface GroupTableView {
@@ -114,6 +126,7 @@ function buildMaps(bundle = getReadyDb()) {
     .all();
   const voteSnapshots = db.select().from(disputeVoteSnapshotsTable).all();
   const liveVotes = db.select().from(disputeVotesTable).all();
+  const skillLessons = db.select().from(skillLessonsTable).all();
 
   const heroMap = new Map(heroes.map((h) => [h.id, h]));
   const skillMap = new Map(skills.map((s) => [s.id, s]));
@@ -124,6 +137,7 @@ function buildMaps(bundle = getReadyDb()) {
     arr.push(s);
     skillsByHero.set(s.heroId, arr);
   }
+  const lessonByDispute = new Map(skillLessons.map((lesson) => [lesson.disputeId, lesson]));
 
   return {
     bundle,
@@ -133,6 +147,7 @@ function buildMaps(bundle = getReadyDb()) {
     tournaments,
     voteSnapshots,
     liveVotes,
+    lessonByDispute,
     heroMap,
     skillMap,
     tournamentMap,
@@ -148,7 +163,8 @@ function hydrateDisputeCard(
   tournamentMap: ReadonlyMap<string, TournamentRow>,
   skillsByHero: ReadonlyMap<string, SkillRow[]>,
   allVoteSnapshots: readonly VoteSnapshotRow[],
-  allLiveVotes: Array<typeof disputeVotesTable.$inferSelect>
+  allLiveVotes: Array<typeof disputeVotesTable.$inferSelect>,
+  lessonByDispute: ReadonlyMap<string, SkillLessonRow>
 ): DisputeCardView {
   const forDispute = announcementRows
     .filter((a) => a.disputeId === dispute.id && a.slotIndex <= 2)
@@ -203,7 +219,31 @@ function hydrateDisputeCard(
     skillsA: dispute.heroAId ? (skillsByHero.get(dispute.heroAId) ?? []) : [],
     skillsB: dispute.heroBId ? (skillsByHero.get(dispute.heroBId) ?? []) : [],
     voteSnapshots,
-    liveBallotsCount: disputeLiveVotes.length
+    liveBallotsCount: disputeLiveVotes.length,
+    lesson: lessonView(dispute.id, lessonByDispute, skillMap)
+  };
+}
+
+function lessonView(
+  disputeId: string,
+  lessonByDispute: ReadonlyMap<string, SkillLessonRow>,
+  skillMap: ReadonlyMap<string, SkillRow>
+): SkillLessonView | null {
+  const row = lessonByDispute.get(disputeId);
+  if (!row) {
+    return null;
+  }
+  const skill = skillMap.get(row.skillId);
+  if (!skill || (row.statKind !== "primary")) {
+    return null;
+  }
+  return {
+    heroId: row.heroId,
+    skillId: row.skillId,
+    statKind: "primary",
+    valueBefore: row.valueBefore,
+    valueAfter: row.valueAfter,
+    skill
   };
 }
 
@@ -213,6 +253,7 @@ export function getHomePortalData(bundle = getReadyDb()) {
     tournaments,
     voteSnapshots,
     liveVotes,
+    lessonByDispute,
     heroMap,
     skillMap,
     tournamentMap,
@@ -251,7 +292,8 @@ export function getHomePortalData(bundle = getReadyDb()) {
             tournamentMap,
             skillsByHero,
             voteSnapshots,
-            liveVotes
+            liveVotes,
+            lessonByDispute
           )
         )
     : [];
@@ -268,7 +310,8 @@ export function getHomePortalData(bundle = getReadyDb()) {
         tournamentMap,
         skillsByHero,
         voteSnapshots,
-        liveVotes
+        liveVotes,
+        lessonByDispute
       )
     );
 
@@ -285,7 +328,8 @@ export function getHomePortalData(bundle = getReadyDb()) {
         tournamentMap,
         skillsByHero,
         voteSnapshots,
-        liveVotes
+        liveVotes,
+        lessonByDispute
       )
     );
 
@@ -326,6 +370,7 @@ export function getTournamentFullView(
     tournaments,
     voteSnapshots,
     liveVotes,
+    lessonByDispute,
     heroMap,
     skillMap,
     tournamentMap,
@@ -367,7 +412,8 @@ export function getTournamentFullView(
       tournamentMap,
       skillsByHero,
       voteSnapshots,
-      liveVotes
+      liveVotes,
+      lessonByDispute
     )
   );
 
@@ -448,6 +494,7 @@ export function getDisputeProtocolView(disputeId: string, bundle = getReadyDb())
     db,
     voteSnapshots,
     liveVotes,
+    lessonByDispute,
     heroMap,
     skillMap,
     tournamentMap,
@@ -474,7 +521,8 @@ export function getDisputeProtocolView(disputeId: string, bundle = getReadyDb())
     tournamentMap,
     skillsByHero,
     voteSnapshots,
-    liveVotes
+    liveVotes,
+    lessonByDispute
   );
 
   const exchangeRows = db
@@ -637,6 +685,7 @@ export function getCabinetView(userId: string | null, bundle = getReadyDb()) {
     tournaments,
     voteSnapshots,
     liveVotes,
+    lessonByDispute,
     heroMap,
     skillMap,
     tournamentMap,
@@ -732,7 +781,8 @@ export function getCabinetView(userId: string | null, bundle = getReadyDb()) {
             tournamentMap,
             skillsByHero,
             voteSnapshots,
-            liveVotes
+            liveVotes,
+            lessonByDispute
           )
         )
     : [];

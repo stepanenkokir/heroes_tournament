@@ -216,6 +216,16 @@ CREATE TABLE IF NOT EXISTS hero_submissions (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS skill_lessons (
+  id TEXT PRIMARY KEY,
+  dispute_id TEXT NOT NULL,
+  hero_id TEXT NOT NULL,
+  skill_id TEXT NOT NULL,
+  stat_kind TEXT NOT NULL,
+  value_before INTEGER NOT NULL,
+  value_after INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS dispute_commentaries (
   id TEXT PRIMARY KEY,
   dispute_id TEXT NOT NULL,
@@ -248,6 +258,8 @@ CREATE INDEX IF NOT EXISTS idx_rating_events_dispute ON rating_events(dispute_id
 CREATE INDEX IF NOT EXISTS idx_dispute_votes_dispute ON dispute_votes(dispute_id);
 CREATE INDEX IF NOT EXISTS idx_dispute_vote_snapshots_dispute ON dispute_vote_snapshots(dispute_id);
 CREATE INDEX IF NOT EXISTS idx_dispute_commentaries_dispute ON dispute_commentaries(dispute_id, locale);
+CREATE INDEX IF NOT EXISTS idx_skill_lessons_dispute ON skill_lessons(dispute_id);
+CREATE INDEX IF NOT EXISTS idx_skill_lessons_skill ON skill_lessons(skill_id);
 `;
 
 function ensureColumnsMigrated(sqlite: BetterSqliteDatabase): void {
