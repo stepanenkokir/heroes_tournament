@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicAppUrl } from "@/auth/config";
 import { LOCALE_COOKIE, parseLocale } from "@/i18n/locale";
 
 function safeNextPath(value: FormDataEntryValue | null): string {
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const rawLocale = form.get("locale");
   const locale = parseLocale(typeof rawLocale === "string" ? rawLocale : null);
-  const destination = new URL(safeNextPath(form.get("next")), request.url);
+  const destination = publicAppUrl(request, safeNextPath(form.get("next")));
   const response = NextResponse.redirect(destination, 303);
   if (locale) {
     response.cookies.set(LOCALE_COOKIE, locale, {
