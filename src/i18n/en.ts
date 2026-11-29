@@ -87,6 +87,7 @@ export const en: Messages = {
     resolutionSealed: "Won by the secret move in the envelope",
     resolutionDecisive: "Settled by tiebreaker strikes ({a}:{b})",
     resolutionGlory: "Settled by the Coin Flip",
+    lessonLine: "{name} learned from the loss: {skill}, {stat} {before} → {after}. The next fight uses it.",
     dispute: "CLASH",
     exchanges4: "4 turns",
     retentionLine: "grit {a} · {b}",
@@ -235,8 +236,8 @@ export const en: Messages = {
     lead: "Nobody gets punched in the nose here: heroes battle with wits, tall tales, and nerve. One throws a Strike, the other raises a Shield.",
     s1Title: "1. The 50 heroes and their 10 moves",
     s1Lead: "The roster has 50 public-domain heroes from fairy tales, myths, and classic adventure books; each cup picks 16 (all-comers or a theme: Myth & Bylina, Road & Sea, Tricksters, Direct Argument). Every hero packs 10 moves:",
-    s1Dom: "5 Strikes — how the hero attacks. Each has Power (30–90) and Guile (30–90).",
-    s1App: "5 Shields — how the hero blocks and claps back. Each has Toughness (30–90) and Agility (30–90).",
+    s1Dom: "5 Strikes — how the hero attacks. Each starts with Power (30–90) and Guile (30–90).",
+    s1App: "5 Shields — how the hero blocks and claps back. Each starts with Toughness (30–90) and Agility (30–90).",
     s1Day: "On match day, 2 Strikes and 2 Shields are revealed. A 3rd pair stays sealed in an envelope and is only ripped open if a knockout match is tied.",
     s2Title: "2. The six suits: who beats whom",
     s2Lead:
@@ -248,6 +249,8 @@ export const en: Messages = {
       "strike = power * (0.7 + 0.3 * guile / 100) * suit * crowd\nshield = toughness * (0.7 + 0.3 * agility / 100) * crowd\nglory  = max(0, round(strike * wobble - shield))\ngrit   = round(min(strike * wobble, shield))",
     s3Note:
       "The wobble (0.95..1.05) comes from the match code so fights stay replayable. Whatever breaks past the shield becomes Glory (the match score). Whatever the shield blocks becomes Grit, which breaks group ties.",
+    s3Lesson:
+      "After a finished loss, the loser permanently gains +1 Power on the strike or +1 Toughness on the shield that failed them. That fight still uses the old numbers; the new one starts at the next fight. The winner does not grow. There is no cap.",
     s4Title: "4. Group stage, the secret envelope, and the Coin Flip",
     s4Lead: "In groups, a win is 3 points, a draw is 1, and a loss is 0. Ties in points are broken in order:",
     s4b1: "Head-to-head between the tied heroes (points, then glory diff)",

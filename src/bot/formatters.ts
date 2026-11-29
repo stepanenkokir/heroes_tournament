@@ -400,6 +400,14 @@ export function formatDisputeResultNotification(params: {
     winnerLine
   ];
 
+  if (card.lesson) {
+    const learner = card.lesson.heroId === heroA?.id ? nameA : nameB;
+    const statName = card.lesson.skill.kind === "dominant" ? "Сила" : "Крепость";
+    lines.push(
+      `Урок: ${learner} — <b>${escapeHtml(card.lesson.skill.title)}</b>, ${statName} ${card.lesson.valueBefore}→<b>${card.lesson.valueAfter}</b>. Со следующего боя.`
+    );
+  }
+
   if (eloA && eloB) {
     const signA = eloA.delta >= 0 ? `+${eloA.delta}` : String(eloA.delta);
     const signB = eloB.delta >= 0 ? `+${eloB.delta}` : String(eloB.delta);

@@ -13,6 +13,7 @@ import {
   localizeTournament,
   stageLabel
 } from "@/i18n/present";
+import { buildLessonLine } from "./lesson-line";
 import { DomainBadge } from "./DomainBadge";
 import { HeroEmblem } from "./HeroEmblem";
 
@@ -36,6 +37,7 @@ export function DisputeCard({
   const stageText = stageLabel(dispute.stage, dispute.groupCode, messages);
   const openA = announcedA.filter((skill) => !skill.isSealed);
   const openB = announcedB.filter((skill) => !skill.isSealed);
+  const lessonLine = buildLessonLine(card, locale, messages);
 
   const resolutionNote =
     dispute.resolution === "sealed_extra"
@@ -162,6 +164,8 @@ export function DisputeCard({
       </div>
 
       {resolutionNote ? <div className="dispute-card__resolution-note">{resolutionNote}</div> : null}
+
+      {lessonLine ? <div className="dispute-card__resolution-note">{lessonLine}</div> : null}
 
       {card.voteSnapshots.some((s) => s.appliedBonus > 0) ? (
         <div className="dispute-card__resolution-note">
