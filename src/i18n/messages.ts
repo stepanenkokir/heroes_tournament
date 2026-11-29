@@ -271,6 +271,8 @@ export interface Messages {
     subtitle: string;
     oauthTitle: string;
     oauthLead: string;
+    authError: string;
+    providerUnavailable: string;
     connectTelegram: string;
     connectGoogle: string;
     connectVk: string;

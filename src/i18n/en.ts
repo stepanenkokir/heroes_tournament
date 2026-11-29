@@ -311,6 +311,8 @@ export const en: Messages = {
     oauthTitle: "One-click sign-in (OAuth)",
     oauthLead:
       "Sign in with Telegram, Google, or VK ID so your fan points and badges stick with you.",
+    authError: "Sign-in did not go through. Try again.",
+    providerUnavailable: "This sign-in is not set up yet.",
     connectTelegram: "Sign in with Telegram",
     connectGoogle: "Sign in with Google",
     connectVk: "Sign in with VK ID",

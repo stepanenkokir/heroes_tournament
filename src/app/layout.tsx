@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
+import { SiteNav } from "@/components/SiteNav";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { getMessages } from "@/i18n/dictionaries";
 import { LocaleProvider } from "@/i18n/locale-context";
@@ -24,34 +25,16 @@ export default async function RootLayout({
 }>) {
   const locale = await getLocale();
   const nextPath = await getRequestPath();
-  const pathname = nextPath.split("?")[0] ?? "/";
   const messages = getMessages(locale);
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
 
   const navItems = [
-    { href: "/", label: messages.nav.today, current: pathname === "/" },
-    {
-      href: "/tournament",
-      label: messages.nav.current,
-      current: pathname === "/tournament",
-      accent: true
-    },
-    {
-      href: "/tournaments",
-      label: messages.nav.archive,
-      current: pathname === "/tournaments" || pathname.startsWith("/tournaments/")
-    },
-    {
-      href: "/ratings",
-      label: messages.nav.ratings,
-      current: pathname === "/ratings" || pathname.startsWith("/heroes/")
-    },
-    {
-      href: "/cabinet",
-      label: messages.nav.cabinet,
-      current: pathname === "/cabinet"
-    },
-    { href: "/rules", label: messages.nav.rules, current: pathname === "/rules" }
+    { href: "/", label: messages.nav.today },
+    { href: "/tournament", label: messages.nav.current, accent: true },
+    { href: "/tournaments", label: messages.nav.archive },
+    { href: "/ratings", label: messages.nav.ratings, also: ["/heroes"] },
+    { href: "/cabinet", label: messages.nav.cabinet },
+    { href: "/rules", label: messages.nav.rules }
   ];
 
   return (
@@ -76,20 +59,7 @@ export default async function RootLayout({
                   darkLabel={messages.theme.dark}
                 />
                 <LocaleSwitcher locale={locale} nextPath={nextPath} />
-                <nav className="site-nav" aria-label={messages.nav.aria}>
-                  {navItems.map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={item.current ? "page" : undefined}
-                      className={`site-nav__link${item.accent ? " site-nav__link--accent" : ""}${
-                        item.current ? " site-nav__link--current" : ""
-                      }`}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-                </nav>
+                <SiteNav items={navItems} ariaLabel={messages.nav.aria} />
               </div>
             </div>
           </header>

@@ -311,6 +311,8 @@ export const ru: Messages = {
     oauthTitle: "Быстрый вход без скучных паролей",
     oauthLead:
       "Выбери удобную кнопку ниже, чтобы твои голоса и ачивки не потерялись.",
+    authError: "Вход не получился. Попробуй ещё раз.",
+    providerUnavailable: "Этот вход ещё не настроен.",
     connectTelegram: "Войти через Telegram",
     connectGoogle: "Войти через Google",
     connectVk: "Войти через VK ID",
