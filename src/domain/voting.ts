@@ -1,4 +1,4 @@
-import type { SkillStatModifier, VoteWeight } from "./types";
+import type { SkillStatModifier } from "./types";
 
 export const VOTE_BASE_BONUS = 2;
 export const VOTE_MARGIN_BONUS = 4;
@@ -9,7 +9,7 @@ export const SKILL_STAT_MAX = 90;
 export interface RawDisputeBallot {
   userId: string;
   heroId: string;
-  weight: VoteWeight;
+  weight: number;
 }
 
 export interface ComputedStatSnapshot extends SkillStatModifier {

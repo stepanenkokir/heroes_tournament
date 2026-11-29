@@ -5,6 +5,10 @@ import { createDbBundle } from "./client.js";
 import { addDaysIso } from "./dates.js";
 import {
   castDisputeBallot,
+  drawHallVoteCount,
+  HALL_CROWD_USER_ID,
+  HALL_VOTE_MAX,
+  HALL_VOTE_MIN,
   seedFullPortalDatabase,
   submitUserProposal,
   syncPortalTimeline,
@@ -15,6 +19,7 @@ import {
   disputeAnnouncementsTable,
   disputeExchangesTable,
   disputesTable,
+  disputeVotesTable,
   disputeVoteSnapshotsTable,
   heroesTable,
   ratingEventsTable,
@@ -29,10 +34,10 @@ describe("Сидирование 10 архивных кубков, текуще�
     const fixedToday = "2026-11-26";
 
     const bundle1 = createDbBundle(":memory:");
-    seedFullPortalDatabase(bundle1, fixedToday);
+    seedFullPortalDatabase(bundle1, fixedToday, { hallSupport: false });
 
     const bundle2 = createDbBundle(":memory:");
-    seedFullPortalDatabase(bundle2, fixedToday);
+    seedFullPortalDatabase(bundle2, fixedToday, { hallSupport: false });
 
     const heroes1 = bundle1.db
       .select()
@@ -122,7 +127,7 @@ describe("Сидирование 10 архивных кубков, текуще�
 
     // При наступлении следующего дня сегодняшние 4 анонса закрываются, а следующие 4 открываются
     const nextDayIso = addDaysIso(fixedToday, 1);
-    const stepSummary = syncPortalTimeline(bundle1, nextDayIso);
+    const stepSummary = syncPortalTimeline(bundle1, nextDayIso, { hallSupport: false });
     expect(stepSummary).toEqual({ completedNow: 4, announcedNow: 4 });
 
     const afterNextDay = bundle1.db
@@ -149,7 +154,7 @@ describe("Сидирование 10 архивных кубков, текуще�
       .from(heroesTable)
       .orderBy(asc(heroesTable.id))
       .all();
-    const repeatSummary = syncPortalTimeline(bundle1, nextDayIso);
+    const repeatSummary = syncPortalTimeline(bundle1, nextDayIso, { hallSupport: false });
     expect(repeatSummary).toEqual({ completedNow: 0, announcedNow: 0 });
     expect(bundle1.db.select().from(ratingEventsTable).all()).toHaveLength(totalRatingEvents);
     expect(
@@ -266,7 +271,7 @@ describe("Сидирование 10 архивных кубков, текуще�
 
   it("учит только проигравшего и переносит новую цифру на следующий бой", () => {
     const bundle = createDbBundle(":memory:");
-    seedFullPortalDatabase(bundle, "2026-11-26");
+    seedFullPortalDatabase(bundle, "2026-11-26", { hallSupport: false });
     const { db } = bundle;
 
     const lessons = db.select().from(skillLessonsTable).all();
@@ -422,5 +427,56 @@ describe("Сидирование 10 архивных кубков, текуще�
     }
 
     expect(provedNextFight).toBe(true);
+  });
+
+  it("раздаёт залу независимые голоса 1..123 и не повторяет их при новом сиде", () => {
+    const samples = Array.from({ length: 64 }, () => drawHallVoteCount());
+    expect(samples.every((vote) => vote >= HALL_VOTE_MIN && vote <= HALL_VOTE_MAX)).toBe(true);
+    expect(new Set(samples).size).toBeGreaterThan(1);
+    const again = Array.from({ length: 64 }, () => drawHallVoteCount());
+    expect(samples.join(",")).not.toBe(again.join(","));
+
+    const fixedToday = "2026-11-26";
+    const bundle1 = createDbBundle(":memory:");
+    const bundle2 = createDbBundle(":memory:");
+    seedFullPortalDatabase(bundle1, fixedToday);
+    seedFullPortalDatabase(bundle2, fixedToday);
+
+    const signatureOf = (bundle: ReturnType<typeof createDbBundle>): string => {
+      const completedIds = new Set(
+        bundle.db
+          .select()
+          .from(disputesTable)
+          .all()
+          .filter((dispute) => dispute.status === "completed")
+          .map((dispute) => dispute.id)
+      );
+      const hallVotes = bundle.db
+        .select()
+        .from(disputeVotesTable)
+        .all()
+        .filter((vote) => vote.userId === HALL_CROWD_USER_ID && completedIds.has(vote.disputeId));
+
+      const byDispute = new Map<string, number[]>();
+      for (const vote of hallVotes) {
+        expect(vote.weight).toBeGreaterThanOrEqual(HALL_VOTE_MIN);
+        expect(vote.weight).toBeLessThanOrEqual(HALL_VOTE_MAX);
+        const weights = byDispute.get(vote.disputeId) ?? [];
+        weights.push(vote.weight);
+        byDispute.set(vote.disputeId, weights);
+      }
+
+      expect(byDispute.size).toBe(completedIds.size);
+      for (const weights of byDispute.values()) {
+        expect(weights).toHaveLength(2);
+      }
+
+      return [...byDispute.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([disputeId, weights]) => `${disputeId}:${weights.sort((a, b) => a - b).join(",")}`)
+        .join("|");
+    };
+
+    expect(signatureOf(bundle1)).not.toBe(signatureOf(bundle2));
   });
 });

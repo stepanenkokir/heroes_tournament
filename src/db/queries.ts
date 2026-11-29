@@ -10,8 +10,7 @@ import {
   type DisputeSide,
   type GroupAssignment,
   type GroupStandingRow,
-  type SkillStatKind,
-  type VoteWeight
+  type SkillStatKind
 } from "../domain/index";
 import { getGlobalDbBundle, type AppDbBundle } from "./client";
 import { REPUTATION_PROPOSAL_THRESHOLD } from "./engine";
@@ -197,7 +196,7 @@ function hydrateDisputeCard(
       disputeLiveVotes.map((b) => ({
         userId: b.userId,
         heroId: b.heroId,
-        weight: (b.weight === 2 ? 2 : 1) as VoteWeight
+        weight: b.weight
       }))
     );
     voteSnapshots = computed.adjustments.map((adj) => ({
