@@ -262,6 +262,29 @@ CREATE INDEX IF NOT EXISTS idx_skill_lessons_dispute ON skill_lessons(dispute_id
 CREATE INDEX IF NOT EXISTS idx_skill_lessons_skill ON skill_lessons(skill_id);
 `;
 
+const SKILL_LESSON_COLUMNS = [
+  "dispute_id",
+  "hero_id",
+  "skill_id",
+  "stat_kind",
+  "value_before",
+  "value_after"
+] as const;
+
+/** Old portals kept skill_lessons without skill_id; CREATE TABLE IF NOT EXISTS will not add it. */
+function dropOutdatedSkillLessons(sqlite: BetterSqliteDatabase): void {
+  const existing = sqlite
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'skill_lessons'")
+    .get();
+  if (!existing) return;
+
+  const columns = sqlite.pragma("table_info(skill_lessons)") as Array<{ name: string }>;
+  const names = new Set(columns.map((column) => column.name));
+  if (SKILL_LESSON_COLUMNS.every((name) => names.has(name))) return;
+
+  sqlite.exec("DROP TABLE IF EXISTS skill_lessons;");
+}
+
 function ensureColumnsMigrated(sqlite: BetterSqliteDatabase): void {
   const columns = sqlite.pragma("table_info(tournaments)") as Array<{ name: string }>;
   const names = new Set(columns.map((c) => c.name));
@@ -288,6 +311,7 @@ export function createDbBundle(dbPath: string): AppDbBundle {
   const sqlite = new Database(dbPath);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
+  dropOutdatedSkillLessons(sqlite);
   sqlite.exec(BOOTSTRAP_DDL);
   ensureColumnsMigrated(sqlite);
 

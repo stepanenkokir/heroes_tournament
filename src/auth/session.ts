@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { SESSION_MAX_AGE_SEC, USER_COOKIE, signUserSession, verifyUserSession } from "@/auth-cookie";
 import { getGlobalDbBundle } from "@/db/client";
 import { upsertOAuthUser } from "@/db/engine";
-import { getAuthConfig } from "./config";
+import { getAuthConfig, publicAppUrl } from "./config";
 import { clearOAuthCookies } from "./oauth";
 
 export interface VerifiedIdentity {
@@ -54,7 +54,7 @@ function sessionCookieOptions() {
 }
 
 function cabinetUrl(request: Request, auth?: "error"): URL {
-  const url = new URL("/cabinet", new URL(request.url).origin);
+  const url = publicAppUrl(request, "/cabinet");
   if (auth) {
     url.searchParams.set("auth", auth);
   }

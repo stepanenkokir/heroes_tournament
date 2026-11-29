@@ -47,6 +47,12 @@ export function getAuthConfig(): AuthConfig {
   };
 }
 
+export function publicAppUrl(request: Request, path: string): URL {
+  const configured = getAuthConfig().origin;
+  const base = configured || new URL(request.url).origin;
+  return new URL(path, base);
+}
+
 export function getPublicAuthOptions(): PublicAuthOptions {
   const config = getAuthConfig();
   return {
