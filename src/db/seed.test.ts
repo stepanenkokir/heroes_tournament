@@ -195,16 +195,12 @@ describe("Сидирование 10 архивных кубков, текуще�
         disputeId: d.id,
         userId: userA.id,
         heroId: heroAId,
-        skillId: `${heroAId}:dom:1`,
-        stat: "primary",
         weight: 2
       });
       castDisputeBallot(bundle, {
         disputeId: d.id,
         userId: userB.id,
         heroId: heroBId,
-        skillId: `${heroBId}:app:1`,
-        stat: "secondary",
         weight: 1
       });
     }
@@ -223,9 +219,7 @@ describe("Сидирование 10 архивных кубков, текуще�
       castDisputeBallot(bundle, {
         disputeId: tomorrowDisputes[0]!.id,
         userId: userA.id,
-        heroId: tomorrowDisputes[0]!.heroAId!,
-        skillId: `${tomorrowDisputes[0]!.heroAId!}:dom:2`,
-        stat: "secondary"
+        heroId: tomorrowDisputes[0]!.heroAId!
       })
     ).toThrow(/closed/);
 

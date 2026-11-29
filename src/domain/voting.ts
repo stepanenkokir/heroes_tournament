@@ -1,22 +1,14 @@
-import type {
-  HeroDefinition,
-  HeroSkill,
-  SkillStatKind,
-  SkillStatModifier,
-  VoteWeight
-} from "./types";
+import type { SkillStatModifier, VoteWeight } from "./types";
 
-export const VOTE_MATCH_BUDGET = 6;
-export const VOTE_PRIOR_WEIGHT = 24;
-export const VOTE_STAT_CAP = 3;
+export const VOTE_BASE_BONUS = 2;
+export const VOTE_MARGIN_BONUS = 4;
+export const VOTE_STAT_CAP = 6;
 export const SKILL_STAT_MIN = 30;
 export const SKILL_STAT_MAX = 90;
 
 export interface RawDisputeBallot {
   userId: string;
   heroId: string;
-  skillId: string;
-  stat: SkillStatKind;
   weight: VoteWeight;
 }
 
@@ -25,6 +17,8 @@ export interface ComputedStatSnapshot extends SkillStatModifier {
   totalWeight: number;
   share: number;
   rawBonus: number;
+  appliedBonus: number;
+  multiplier: number;
 }
 
 export interface DisputeVoteSnapshotResult {
@@ -37,10 +31,11 @@ export function clampSkillStat(value: number): number {
 }
 
 /**
- * Пересчитывает голоса сторон в долю общего бюджета матча:
- * share = W / (W_match + PRIOR)
- * raw = BUDGET * share
- * applied = min(3, round(raw))
+ * Считает поддержку зала для героев в схватке:
+ * - Ничья или 0 голосов -> бонус 0% (множитель 1) у обоих.
+ * - У кого голосов строго больше, тот один получает бонус:
+ *   базовые +2% за любой перевес + до +4% за отрыв (leader - other) / totalMatchWeight.
+ * - Потолок бонуса: +6% ко всем ударам и щитам лидера.
  */
 export function computeVoteSnapshot(
   ballots: readonly RawDisputeBallot[]
@@ -50,44 +45,48 @@ export function computeVoteSnapshot(
     return { totalMatchWeight: 0, adjustments: [] };
   }
 
-  const buckets = new Map<
-    string,
-    { heroId: string; skillId: string; stat: SkillStatKind; totalWeight: number }
-  >();
-
+  const buckets = new Map<string, number>();
   for (const ballot of ballots) {
-    const key = `${ballot.skillId}::${ballot.stat}`;
-    const existing = buckets.get(key);
-    if (existing) {
-      existing.totalWeight += ballot.weight;
-    } else {
-      buckets.set(key, {
-        heroId: ballot.heroId,
-        skillId: ballot.skillId,
-        stat: ballot.stat,
-        totalWeight: ballot.weight
-      });
-    }
+    buckets.set(ballot.heroId, (buckets.get(ballot.heroId) ?? 0) + ballot.weight);
   }
 
-  const denominator = totalMatchWeight + VOTE_PRIOR_WEIGHT;
-  const adjustments: ComputedStatSnapshot[] = [...buckets.values()]
-    .sort((a, b) => a.skillId.localeCompare(b.skillId) || a.stat.localeCompare(b.stat))
-    .map((bucket) => {
-      const share = bucket.totalWeight / denominator;
-      const rawBonus = VOTE_MATCH_BUDGET * share;
-      const appliedBonus = Math.min(VOTE_STAT_CAP, Math.max(0, Math.round(rawBonus)));
+  const entries = [...buckets.entries()].sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+  );
 
+  const topWeight = entries[0]?.[1] ?? 0;
+  const secondWeight = entries[1]?.[1] ?? 0;
+  const hasStrictLeader = topWeight > secondWeight;
+  const leaderHeroId = hasStrictLeader ? entries[0]![0] : null;
+
+  const adjustments: ComputedStatSnapshot[] = entries.map(([heroId, weight]) => {
+    const share = weight / totalMatchWeight;
+    if (leaderHeroId === heroId) {
+      const margin = (topWeight - secondWeight) / totalMatchWeight;
+      const rawBonus = VOTE_BASE_BONUS + VOTE_MARGIN_BONUS * margin;
+      const appliedBonus = Math.min(
+        VOTE_STAT_CAP,
+        Math.max(VOTE_BASE_BONUS, Math.round(rawBonus))
+      );
       return {
-        heroId: bucket.heroId,
-        skillId: bucket.skillId,
-        stat: bucket.stat,
-        totalWeight: bucket.totalWeight,
+        heroId,
+        totalWeight: weight,
         share: Number(share.toFixed(4)),
         rawBonus: Number(rawBonus.toFixed(3)),
-        appliedBonus
+        appliedBonus,
+        multiplier: Number((1 + appliedBonus / 100).toFixed(4))
       };
-    });
+    }
+
+    return {
+      heroId,
+      totalWeight: weight,
+      share: Number(share.toFixed(4)),
+      rawBonus: 0,
+      appliedBonus: 0,
+      multiplier: 1
+    };
+  });
 
   return {
     totalMatchWeight,
@@ -95,45 +94,14 @@ export function computeVoteSnapshot(
   };
 }
 
-function applyModifiersToSkill(
-  skill: HeroSkill,
+export function getHeroCrowdMultiplier(
+  heroId: string,
   modifiers: readonly SkillStatModifier[]
-): HeroSkill {
-  let primaryDelta = 0;
-  let secondaryDelta = 0;
-
-  for (const mod of modifiers) {
-    if (mod.skillId !== skill.id || mod.appliedBonus === 0) {
-      continue;
-    }
-    if (mod.stat === "primary") {
-      primaryDelta += mod.appliedBonus;
-    } else {
-      secondaryDelta += mod.appliedBonus;
-    }
+): number {
+  const found = modifiers.find((m) => m.heroId === heroId && m.appliedBonus > 0);
+  if (!found) {
+    return 1;
   }
-
-  if (primaryDelta === 0 && secondaryDelta === 0) {
-    return skill;
-  }
-
-  return {
-    ...skill,
-    primaryStat: clampSkillStat(skill.primaryStat + primaryDelta),
-    secondaryStat: clampSkillStat(skill.secondaryStat + secondaryDelta)
-  };
-}
-
-export function applyVoteModifiersToHero(
-  hero: HeroDefinition,
-  modifiers: readonly SkillStatModifier[]
-): HeroDefinition {
-  if (modifiers.length === 0) {
-    return hero;
-  }
-  return {
-    ...hero,
-    dominants: hero.dominants.map((s) => applyModifiersToSkill(s, modifiers)),
-    appeals: hero.appeals.map((s) => applyModifiersToSkill(s, modifiers))
-  };
+  const capped = Math.min(VOTE_STAT_CAP, Math.max(0, found.appliedBonus));
+  return Number((1 + capped / 100).toFixed(4));
 }

@@ -52,8 +52,6 @@ export interface AnnouncedSkillPairView {
 
 export interface HydratedVoteShiftView {
   heroId: string;
-  skill: SkillRow;
-  stat: SkillStatKind;
   totalWeight: number;
   share: number;
   rawBonus: number;
@@ -171,50 +169,28 @@ function hydrateDisputeCard(
 
   let voteSnapshots: HydratedVoteShiftView[] = [];
   if (frozenRows.length > 0) {
-    voteSnapshots = frozenRows
-      .map((r) => {
-        const skill = skillMap.get(r.skillId);
-        if (!skill) {
-          return null;
-        }
-        return {
-          heroId: r.heroId,
-          skill,
-          stat: r.stat as SkillStatKind,
-          totalWeight: r.totalWeight,
-          share: r.share,
-          rawBonus: r.rawBonus,
-          appliedBonus: r.appliedBonus
-        };
-      })
-      .filter((item): item is HydratedVoteShiftView => item !== null);
+    voteSnapshots = frozenRows.map((r) => ({
+      heroId: r.heroId,
+      totalWeight: r.totalWeight,
+      share: r.share,
+      rawBonus: r.rawBonus,
+      appliedBonus: r.appliedBonus
+    }));
   } else if (dispute.status === "scheduled" && disputeLiveVotes.length > 0) {
     const computed = computeVoteSnapshot(
       disputeLiveVotes.map((b) => ({
         userId: b.userId,
         heroId: b.heroId,
-        skillId: b.skillId,
-        stat: b.stat as SkillStatKind,
         weight: (b.weight === 2 ? 2 : 1) as VoteWeight
       }))
     );
-    voteSnapshots = computed.adjustments
-      .map((adj) => {
-        const skill = skillMap.get(adj.skillId);
-        if (!skill) {
-          return null;
-        }
-        return {
-          heroId: adj.heroId,
-          skill,
-          stat: adj.stat,
-          totalWeight: adj.totalWeight,
-          share: adj.share,
-          rawBonus: adj.rawBonus,
-          appliedBonus: adj.appliedBonus
-        };
-      })
-      .filter((item): item is HydratedVoteShiftView => item !== null);
+    voteSnapshots = computed.adjustments.map((adj) => ({
+      heroId: adj.heroId,
+      totalWeight: adj.totalWeight,
+      share: adj.share,
+      rawBonus: adj.rawBonus,
+      appliedBonus: adj.appliedBonus
+    }));
   }
 
   return {
@@ -711,9 +687,8 @@ export function getCabinetView(userId: string | null, bundle = getReadyDb()) {
         .map((v) => {
           const dispute = disputeMap.get(v.disputeId);
           const hero = heroMap.get(v.heroId);
-          const skill = skillMap.get(v.skillId);
           const tournament = dispute ? tournamentMap.get(dispute.tournamentId) : undefined;
-          if (!dispute || !hero || !skill || !tournament) {
+          if (!dispute || !hero || !tournament) {
             return null;
           }
           const won =
@@ -725,7 +700,6 @@ export function getCabinetView(userId: string | null, bundle = getReadyDb()) {
             dispute,
             tournament,
             hero,
-            skill,
             won
           };
         })

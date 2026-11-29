@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { DisputeCardView } from "@/db/queries";
 import { getMessages } from "@/i18n/dictionaries";
 import { useLocale } from "@/i18n/locale-context";
-import { localizeHero, localizeSkill } from "@/i18n/present";
+import { localizeHero } from "@/i18n/present";
 
 interface VotePanelProps {
   card: DisputeCardView;
@@ -17,39 +17,17 @@ export function VotePanel({ card, isSignedIn }: VotePanelProps) {
   const locale = useLocale();
   const messages = getMessages(locale);
   const router = useRouter();
-  const { dispute, voteSnapshots, skillsA, skillsB } = card;
+  const { dispute, voteSnapshots } = card;
   const heroA = card.heroA ? localizeHero(card.heroA, locale) : null;
   const heroB = card.heroB ? localizeHero(card.heroB, locale) : null;
 
-  const [selectedSide, setSelectedSide] = useState<"A" | "B">("A");
-  const activeSkills = (selectedSide === "A" ? skillsA : skillsB).map((s) =>
-    localizeSkill(s, locale)
-  );
-  const [selectedSkillId, setSelectedSkillId] = useState<string>(
-    skillsA[0]?.id ?? skillsB[0]?.id ?? ""
-  );
-  const effectiveSkillId = activeSkills.some((s) => s.id === selectedSkillId)
-    ? selectedSkillId
-    : (activeSkills[0]?.id ?? "");
-  const [selectedStat, setSelectedStat] = useState<"primary" | "secondary">("primary");
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingHeroId, setSubmittingHeroId] = useState<string | null>(null);
 
   const canVote = dispute.status === "scheduled" && Boolean(heroA && heroB);
 
-  const handleSideChange = (side: "A" | "B") => {
-    setSelectedSide(side);
-    const list = side === "A" ? skillsA : skillsB;
-    if (list[0]) {
-      setSelectedSkillId(list[0].id);
-    }
-  };
-
-  const handleCastBallot = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetHero = selectedSide === "A" ? heroA : heroB;
-    if (!targetHero || !effectiveSkillId) return;
-    setSubmitting(true);
+  const handleVoteForHero = async (heroId: string) => {
+    setSubmittingHeroId(heroId);
     setFeedback(null);
     try {
       const res = await fetch("/api/votes", {
@@ -57,9 +35,7 @@ export function VotePanel({ card, isSignedIn }: VotePanelProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           disputeId: dispute.id,
-          heroId: targetHero.id,
-          skillId: effectiveSkillId,
-          stat: selectedStat
+          heroId
         })
       });
       const data = (await res.json()) as { ok: boolean; error?: string };
@@ -70,13 +46,23 @@ export function VotePanel({ card, isSignedIn }: VotePanelProps) {
         router.refresh();
       }
     } finally {
-      setSubmitting(false);
+      setSubmittingHeroId(null);
     }
   };
 
-  const allSkillsMap = new Map(
-    [...skillsA, ...skillsB].map((s) => [s.id, localizeSkill(s, locale)])
-  );
+  const snapA = voteSnapshots.find((s) => s.heroId === heroA?.id);
+  const snapB = voteSnapshots.find((s) => s.heroId === heroB?.id);
+  const weightA = snapA?.totalWeight ?? 0;
+  const weightB = snapB?.totalWeight ?? 0;
+  const totalWeight = weightA + weightB;
+  const shareAPercent = totalWeight > 0 ? Math.round((weightA / totalWeight) * 100) : 50;
+  const leaderSnap = voteSnapshots.find((s) => s.appliedBonus > 0) ?? null;
+  const leaderName =
+    leaderSnap?.heroId === heroA?.id
+      ? heroA?.name
+      : leaderSnap?.heroId === heroB?.id
+        ? heroB?.name
+        : null;
 
   return (
     <section className="section-block">
@@ -98,88 +84,38 @@ export function VotePanel({ card, isSignedIn }: VotePanelProps) {
 
         {canVote ? (
           isSignedIn ? (
-            <form
-              onSubmit={handleCastBallot}
+            <div
               style={{
                 display: "grid",
                 gap: "0.75rem",
-                gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-                alignItems: "end"
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))"
               }}
             >
-              <div>
-                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.3rem" }}>
-                  1. {heroA?.name} / {heroB?.name}
-                </label>
-                <select
-                  value={selectedSide}
-                  onChange={(e) => handleSideChange(e.target.value as "A" | "B")}
-                  style={{
-                    width: "100%",
-                    padding: "0.5rem",
-                    borderRadius: "6px",
-                    border: "1px solid var(--border-warm)",
-                    background: "var(--parchment-bright)",
-                    color: "var(--ink)"
-                  }}
+              {heroA ? (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={submittingHeroId !== null}
+                  onClick={() => handleVoteForHero(heroA.id)}
+                  style={{ padding: "0.75rem 1rem", fontSize: "0.95rem" }}
                 >
-                  {heroA ? <option value="A">{heroA.name}</option> : null}
-                  {heroB ? <option value="B">{heroB.name}</option> : null}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.3rem" }}>
-                  2. {messages.voting.chooseSkill}
-                </label>
-                <select
-                  value={effectiveSkillId}
-                  onChange={(e) => setSelectedSkillId(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "0.5rem",
-                    borderRadius: "6px",
-                    border: "1px solid var(--border-warm)",
-                    background: "var(--parchment-bright)",
-                    color: "var(--ink)"
-                  }}
-                >
-                  {activeSkills.map((skill) => (
-                    <option key={skill.id} value={skill.id}>
-                      [{skill.kind === "dominant" ? messages.common.dominant : messages.common.appeal}]{" "}
-                      {skill.title} ({skill.primaryStat}/{skill.secondaryStat})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.3rem" }}>
-                  3. {messages.voting.chooseStat}
-                </label>
-                <select
-                  value={selectedStat}
-                  onChange={(e) => setSelectedStat(e.target.value as "primary" | "secondary")}
-                  style={{
-                    width: "100%",
-                    padding: "0.5rem",
-                    borderRadius: "6px",
-                    border: "1px solid var(--border-warm)",
-                    background: "var(--parchment-bright)",
-                    color: "var(--ink)"
-                  }}
-                >
-                  <option value="primary">{messages.voting.statPrimary}</option>
-                  <option value="secondary">{messages.voting.statSecondary}</option>
-                </select>
-              </div>
-
-              <div>
-                <button type="submit" className="btn-primary" disabled={submitting}>
-                  {messages.voting.submitVote}
+                  📣 {heroA.name}
+                  {weightA > 0 ? ` (${weightA})` : ""}
                 </button>
-              </div>
-            </form>
+              ) : null}
+              {heroB ? (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={submittingHeroId !== null}
+                  onClick={() => handleVoteForHero(heroB.id)}
+                  style={{ padding: "0.75rem 1rem", fontSize: "0.95rem" }}
+                >
+                  📣 {heroB.name}
+                  {weightB > 0 ? ` (${weightB})` : ""}
+                </button>
+              ) : null}
+            </div>
           ) : (
             <div style={{ display: "flex", alignItems: "center", gap: "0.9rem", flexWrap: "wrap" }}>
               <span style={{ color: "var(--ink-soft)", fontSize: "0.88rem" }}>
@@ -198,30 +134,54 @@ export function VotePanel({ card, isSignedIn }: VotePanelProps) {
           </div>
         ) : null}
 
-        {voteSnapshots.length > 0 ? (
-          <div style={{ marginTop: "0.95rem", display: "flex", flexWrap: "wrap", gap: "0.55rem" }}>
-            {voteSnapshots.map((snap) => {
-              const skill = localizeSkill(snap.skill, locale);
-              const heroName =
-                snap.heroId === heroA?.id ? heroA?.name : snap.heroId === heroB?.id ? heroB?.name : snap.heroId;
-              return (
-                <span
-                  key={`${snap.skill.id}-${snap.stat}`}
-                  style={{
-                    fontSize: "0.8rem",
-                    padding: "0.32rem 0.65rem",
-                    borderRadius: "6px",
-                    background: "var(--gold-soft)",
-                    border: "1px solid var(--border-warm)"
-                  }}
-                  className="tabular-nums"
-                >
-                  <strong>{heroName}</strong> · {skill.title} (
-                  {snap.stat === "primary" ? "I" : "II"}){" "}
-                  <strong style={{ color: "var(--cinnabar)" }}>+{snap.appliedBonus}</strong> (W={snap.totalWeight})
-                </span>
-              );
-            })}
+        {totalWeight > 0 ? (
+          <div style={{ marginTop: "0.95rem" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: "0.82rem",
+                marginBottom: "0.35rem",
+                gap: "0.5rem",
+                flexWrap: "wrap"
+              }}
+              className="tabular-nums"
+            >
+              <span>
+                <strong>{heroA?.name}</strong>: {weightA} ({shareAPercent}%)
+              </span>
+              <span>
+                {leaderSnap && leaderName ? (
+                  <strong style={{ color: "var(--cinnabar)" }}>
+                    {messages.voting.crowdShifted}: {leaderName} · +{leaderSnap.appliedBonus}%
+                  </strong>
+                ) : (
+                  <span style={{ color: "var(--ink-muted)" }}>{messages.voting.noShiftsYet}</span>
+                )}
+              </span>
+              <span>
+                <strong>{heroB?.name}</strong>: {weightB} ({100 - shareAPercent}%)
+              </span>
+            </div>
+            <div
+              style={{
+                height: "10px",
+                borderRadius: "999px",
+                overflow: "hidden",
+                background: "var(--parchment-deep, rgba(0, 0, 0, 0.1))",
+                border: "1px solid var(--border-warm)",
+                display: "flex"
+              }}
+            >
+              <div
+                style={{
+                  width: `${shareAPercent}%`,
+                  background: "var(--cinnabar)",
+                  transition: "width 0.25s ease"
+                }}
+              />
+            </div>
           </div>
         ) : !canVote ? (
           <div style={{ fontSize: "0.83rem", color: "var(--ink-muted)" }}>{messages.voting.noShiftsYet}</div>

@@ -70,17 +70,17 @@ export function buildTablesInlineKeyboard(activeTab: string): InlineKeyboardMark
 export function formatWelcomeMessage(displayName: string, notifyEnabled: boolean): string {
   const statusText = notifyEnabled ? "включены" : "выключены";
   return [
-    `<b>Турнир Героев · Академия риторического диспута</b>`,
+    `<b>Турнир Героев · Удар бьёт, щит держит!</b>`,
     ``,
-    `Приветствуем, секундант <b>${escapeHtml(displayName)}</b>! Ваш профиль Telegram привязан к реестру турнира.`,
+    `Привет, болельщик <b>${escapeHtml(displayName)}</b>! Твой Telegram подключён к арене героев.`,
     ``,
-    `Используйте кнопки меню внизу экрана или команды:`,
-    `• <b>${MENU_BUTTONS.tables}</b> (/tables) — таблицы групп A–D и сетка плей-офф`,
-    `• <b>${MENU_BUTTONS.billboard}</b> (/today) — сегодняшняя битва и расписание`,
-    `• <b>${MENU_BUTTONS.heroes}</b> (/heroes) — описание всех 50 персонажей и их навыков`,
-    `• <b>${MENU_BUTTONS.ratings}</b> (/ratings) — сводный рейтинг Эло`,
-    `• <b>${MENU_BUTTONS.vote}</b> (/vote) — подать бюллетень за навык героя`,
-    `• <b>${MENU_BUTTONS.notify}</b> (/notify) — личные оповещения (сейчас: <b>${statusText}</b>)`
+    `Жми кнопки внизу экрана или команды:`,
+    `• <b>${MENU_BUTTONS.tables}</b> (/tables) — группы A–D и игры на вылет`,
+    `• <b>${MENU_BUTTONS.billboard}</b> (/today) — кто дерётся сегодня и расписание`,
+    `• <b>${MENU_BUTTONS.heroes}</b> (/heroes) — все 50 героев, их удары и щиты`,
+    `• <b>${MENU_BUTTONS.ratings}</b> (/ratings) — топ рейтинга и проверка честности`,
+    `• <b>${MENU_BUTTONS.vote}</b> (/vote) — поболеть за героя (+2..+6% от зала)`,
+    `• <b>${MENU_BUTTONS.notify}</b> (/notify) — весточки о боях (сейчас: <b>${statusText}</b>)`
   ].join("\n");
 }
 
@@ -95,7 +95,7 @@ export function formatGroupTable(view: TournamentFullView, groupCode: string): s
     `<i>${escapeHtml(view.tournament.subtitle)}</i>`,
     ``,
     `<b>Группа ${escapeHtml(group.groupCode)} · Турнирная таблица</b>`,
-    `<code>#  Герой                 И В Н П  Очк  Призн.   Уд.</code>`
+    `<code>#  Герой                 И В Н П  Очк  Слава    Ст.</code>`
   ];
 
   for (const row of group.standings) {
@@ -110,18 +110,18 @@ export function formatGroupTable(view: TournamentFullView, groupCode: string): s
     );
   }
 
-  lines.push(``, `<b>Диспуты группы ${escapeHtml(group.groupCode)}:</b>`);
+  lines.push(``, `<b>Схватки группы ${escapeHtml(group.groupCode)}:</b>`);
   for (const card of group.disputes) {
     const { dispute, heroA, heroB } = card;
-    const nameA = escapeHtml(heroA?.name ?? "Сторона A");
-    const nameB = escapeHtml(heroB?.name ?? "Сторона B");
+    const nameA = escapeHtml(heroA?.name ?? "Угол A");
+    const nameB = escapeHtml(heroB?.name ?? "Угол B");
     if (dispute.status === "completed") {
       lines.push(
-        `• Д${dispute.dayOffset + 1} (${dispute.scheduledDate}): <b>${nameA} ${dispute.acclaimA}:${dispute.acclaimB} ${nameB}</b> (удерж. ${dispute.retentionA}·${dispute.retentionB})`
+        `• Д${dispute.dayOffset + 1} (${dispute.scheduledDate}): <b>${nameA} ${dispute.acclaimA}:${dispute.acclaimB} ${nameB}</b> (стойк. ${dispute.retentionA}·${dispute.retentionB})`
       );
     } else if (dispute.status === "announced") {
       lines.push(
-        `• Д${dispute.dayOffset + 1} (${dispute.scheduledDate}): 📣 <b>${nameA} — ${nameB}</b> (анонс дня)`
+        `• Д${dispute.dayOffset + 1} (${dispute.scheduledDate}): 📣 <b>${nameA} — ${nameB}</b> (приёмы открыты)`
       );
     } else {
       lines.push(`• Д${dispute.dayOffset + 1} (${dispute.scheduledDate}): ⏳ ${nameA} — ${nameB}`);
@@ -180,13 +180,13 @@ export function formatPlayoffBracket(view: TournamentFullView): string {
 
 function formatResolutionBadge(dispute: DisputeCardView["dispute"]): string {
   if (dispute.resolution === "sealed_extra") {
-    return " · 3-я запечатанная пара";
+    return " · секретный приём в конверте";
   }
   if (dispute.resolution === "decisive") {
-    return ` · решающие доводы (${dispute.decisiveScoreA}:${dispute.decisiveScoreB})`;
+    return ` · суперудары (${dispute.decisiveScoreA}:${dispute.decisiveScoreB})`;
   }
   if (dispute.resolution === "glory_lot") {
-    return " · Жребий славы";
+    return " · монетка";
   }
   return "";
 }
@@ -227,11 +227,11 @@ export function formatBillboard(data: {
 
   lines.push(``);
   if (data.upcomingVotingDisputes.length > 0) {
-    lines.push(`<b>🗳 Открыто голосование секундантов (следующие битвы):</b>`);
+    lines.push(`<b>🗳 За кого кричит зал (следующие схватки):</b>`);
     for (const card of data.upcomingVotingDisputes) {
       const stage = stageLabel(card.dispute.stage, card.dispute.groupCode, ru);
-      const nameA = escapeHtml(card.heroA?.name ?? "Сторона A");
-      const nameB = escapeHtml(card.heroB?.name ?? "Сторона B");
+      const nameA = escapeHtml(card.heroA?.name ?? "Угол A");
+      const nameB = escapeHtml(card.heroB?.name ?? "Угол B");
       lines.push(
         `• ${card.dispute.scheduledDate} · ${escapeHtml(stage)}: <b>${nameA} — ${nameB}</b> (голосов: ${card.liveBallotsCount})`
       );
@@ -245,7 +245,7 @@ export function formatBillboard(data: {
     replyMarkup: {
       inline_keyboard: [
         [
-          { text: "🗳 Голосовать за статы", callback_data: "v:list" },
+          { text: "🗳 Болеть за героя", callback_data: "v:list" },
           { text: "🏆 Таблицы кубка", callback_data: "g:A" }
         ]
       ]
@@ -263,15 +263,15 @@ export function formatHeroesPage(
   const slice = heroes.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const lines: string[] = [
-    `<b>🎭 Персонажи Турнира Героев (стр. ${safePage + 1} из ${totalPages})</b>`,
-    `Выберите героя на кнопках ниже, чтобы открыть его полное описание, доминанты и апелляции:`,
+    `<b>🎭 Герои Турнира (стр. ${safePage + 1} из ${totalPages})</b>`,
+    `Жми на героя ниже, чтобы посмотреть его удары и щиты:`,
     ``
   ];
 
   slice.forEach((hero, idx) => {
     const rank = safePage * pageSize + idx + 1;
     lines.push(
-      `${rank}. <b>${escapeHtml(hero.name)}</b> (${hero.currentRating} Эло) — <i>${escapeHtml(hero.epithet)}</i>`
+      `${rank}. <b>${escapeHtml(hero.name)}</b> (${hero.currentRating} очк.) — <i>${escapeHtml(hero.epithet)}</i>`
     );
   });
 
@@ -314,10 +314,10 @@ export function formatHeroDetail(
     `<b>🎭 ${escapeHtml(hero.name)}</b>`,
     `<i>${escapeHtml(hero.origin)} · ${escapeHtml(hero.epithet)}</i>`,
     ``,
-    `Рейтинг Эло: <b>${hero.currentRating}</b> (#${rank}) · Кубков: <b>${hero.trophiesCount}</b>`,
-    `Диспутов: <b>${hero.matchesPlayed}</b> (${hero.wins}В · ${hero.draws}Н · ${hero.losses}П)`,
+    `Рейтинг: <b>${hero.currentRating}</b> (#${rank}) · Кубков: <b>${hero.trophiesCount}</b>`,
+    `Схваток: <b>${hero.matchesPlayed}</b> (${hero.wins}В · ${hero.draws}Н · ${hero.losses}П)`,
     ``,
-    `<b>⚔️ 5 Доминант (Острота / Глубина):</b>`
+    `<b>⚔️ 5 Ударов (Сила / Хитрость):</b>`
   ];
 
   for (const s of dominants) {
@@ -326,7 +326,7 @@ export function formatHeroDetail(
     );
   }
 
-  lines.push(``, `<b>🛡 5 Апелляций (Твёрдость / Находчивость):</b>`);
+  lines.push(``, `<b>🛡 5 Щитов (Крепость / Ловкость):</b>`);
   for (const s of appeals) {
     lines.push(
       `${s.slot}. <b>${escapeHtml(s.title)}</b> [${domainTitleRu(s.domain)} · ${s.primaryStat}/${s.secondaryStat}]\n   <i>${escapeHtml(s.description)}</i>`
@@ -352,10 +352,10 @@ export function formatRatingsLeaderboard(
 ): string {
   const top = rows.slice(0, 15);
   const lines: string[] = [
-    `<b>📊 Лидеры сводного рейтинга Эло (Топ-15 из ${rows.length})</b>`,
-    `Стартовый рейтинг: ${verification.initialRating} · Пруфов: ${verification.totalEvents} · Сверка: ${verification.valid ? "✅ OK" : "⚠️ Ошибка"}`,
+    `<b>📊 Топ рейтинга героев (Топ-15 из ${rows.length})</b>`,
+    `Старт: ${verification.initialRating} · Боёв проверено: ${verification.totalEvents} · Честность счёта: ${verification.valid ? "✅ всё сходится" : "⚠️ ошибка"}`,
     ``,
-    `<code>#   Герой                 Эло   Δ     В-Н-П   Куб</code>`
+    `<code>#   Герой                 Рейт  Δ     В-Н-П   Куб</code>`
   ];
 
   for (const r of top) {
@@ -389,14 +389,14 @@ export function formatDisputeResultNotification(params: {
       ? `🏆 Победитель: <b>${nameA}</b>`
       : dispute.winnerSide === "B"
         ? `🏆 Победитель: <b>${nameB}</b>`
-        : `🤝 Исход: <b>Равенство признания (ничья в группе)</b>`;
+        : `🤝 Исход: <b>Славы поровну (боевая ничья)</b>`;
 
   const lines: string[] = [
-    `⚔️ <b>Результат битвы · ${escapeHtml(tournament.title)}</b>`,
+    `⚔️ <b>Итог схватки · ${escapeHtml(tournament.title)}</b>`,
     `${escapeHtml(stage)} · ${dispute.scheduledDate}`,
     ``,
     `<b>${nameA}  ${dispute.acclaimA ?? 0} : ${dispute.acclaimB ?? 0}  ${nameB}</b>`,
-    `Удержание: ${dispute.retentionA ?? 0} · ${dispute.retentionB ?? 0}${formatResolutionBadge(dispute)}`,
+    `Стойкость: ${dispute.retentionA ?? 0} · ${dispute.retentionB ?? 0}${formatResolutionBadge(dispute)}`,
     winnerLine
   ];
 
@@ -404,7 +404,7 @@ export function formatDisputeResultNotification(params: {
     const signA = eloA.delta >= 0 ? `+${eloA.delta}` : String(eloA.delta);
     const signB = eloB.delta >= 0 ? `+${eloB.delta}` : String(eloB.delta);
     lines.push(
-      `Эло: ${nameA} ${eloA.ratingBefore}→<b>${eloA.ratingAfter}</b> (${signA}) · ${nameB} ${eloB.ratingBefore}→<b>${eloB.ratingAfter}</b> (${signB})`
+      `Рейтинг: ${nameA} ${eloA.ratingBefore}→<b>${eloA.ratingAfter}</b> (${signA}) · ${nameB} ${eloB.ratingBefore}→<b>${eloB.ratingAfter}</b> (${signB})`
     );
   }
 
@@ -426,36 +426,41 @@ export function formatDisputeAnnounceNotification(card: DisputeCardView): string
   const nameB = escapeHtml(heroB?.name ?? "Сторона B");
 
   const lines: string[] = [
-    `📣 <b>Анонс битвы дня · ${escapeHtml(tournament.title)}</b>`,
+    `📣 <b>Схватка дня · ${escapeHtml(tournament.title)}</b>`,
     `${escapeHtml(stage)} · ${dispute.scheduledDate}`,
     ``,
     `<b>${nameA}</b> vs <b>${nameB}</b>`,
     ``,
-    `<b>Открытые навыки — ${nameA}:</b>`
+    `<b>Открытые приёмы — ${nameA}:</b>`
   ];
 
   for (const pair of announcedA.filter((p) => !p.isSealed)) {
     lines.push(
-      `• Слот A${pair.slotIndex + 1}: ⚔️ <b>${escapeHtml(pair.dominant.title)}</b> (${domainTitleRu(pair.dominant.domain)}, ${pair.dominant.primaryStat}/${pair.dominant.secondaryStat}) · 🛡 <b>${escapeHtml(pair.appeal.title)}</b> (${domainTitleRu(pair.appeal.domain)}, ${pair.appeal.primaryStat}/${pair.appeal.secondaryStat})`
+      `• Пара A${pair.slotIndex + 1}: ⚔️ <b>${escapeHtml(pair.dominant.title)}</b> (${domainTitleRu(pair.dominant.domain)}, ${pair.dominant.primaryStat}/${pair.dominant.secondaryStat}) · 🛡 <b>${escapeHtml(pair.appeal.title)}</b> (${domainTitleRu(pair.appeal.domain)}, ${pair.appeal.primaryStat}/${pair.appeal.secondaryStat})`
     );
   }
 
-  lines.push(``, `<b>Открытые навыки — ${nameB}:</b>`);
+  lines.push(``, `<b>Открытые приёмы — ${nameB}:</b>`);
   for (const pair of announcedB.filter((p) => !p.isSealed)) {
     lines.push(
-      `• Слот B${pair.slotIndex + 1}: ⚔️ <b>${escapeHtml(pair.dominant.title)}</b> (${domainTitleRu(pair.dominant.domain)}, ${pair.dominant.primaryStat}/${pair.dominant.secondaryStat}) · 🛡 <b>${escapeHtml(pair.appeal.title)}</b> (${domainTitleRu(pair.appeal.domain)}, ${pair.appeal.primaryStat}/${pair.appeal.secondaryStat})`
+      `• Пара B${pair.slotIndex + 1}: ⚔️ <b>${escapeHtml(pair.dominant.title)}</b> (${domainTitleRu(pair.dominant.domain)}, ${pair.dominant.primaryStat}/${pair.dominant.secondaryStat}) · 🛡 <b>${escapeHtml(pair.appeal.title)}</b> (${domainTitleRu(pair.appeal.domain)}, ${pair.appeal.primaryStat}/${pair.appeal.secondaryStat})`
     );
   }
 
   if (voteSnapshots.length > 0) {
     const shifts = voteSnapshots
       .filter((s) => s.appliedBonus > 0)
-      .map(
-        (s) =>
-          `${escapeHtml(s.skill.title)} (${s.stat === "primary" ? "I" : "II"}) +${s.appliedBonus}`
-      );
+      .map((s) => {
+        const heroName =
+          s.heroId === heroA?.id
+            ? heroA?.name
+            : s.heroId === heroB?.id
+              ? heroB?.name
+              : s.heroId;
+        return `${escapeHtml(heroName ?? s.heroId)} · +${s.appliedBonus}% ко всем ударам и щитам`;
+      });
     if (shifts.length > 0) {
-      lines.push(``, `🗳 Сдвиги секундантов: ${shifts.join(", ")}`);
+      lines.push(``, `🗳 Поддержка зала: ${shifts.join(", ")}`);
     }
   }
 

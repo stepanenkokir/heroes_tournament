@@ -103,7 +103,7 @@ describe("Telegram bot handlers, voting and notifications", () => {
     expect(subs.length).toBe(1);
     expect(subs[0]?.chatId).toBe(String(chatId));
     expect(subs[0]?.notifyEnabled).toBe(true);
-    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Академия риторического диспута");
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Турнир Героев · Удар бьёт, щит держит!");
 
     // 2. Tournament tables menu & callback switch to Group B and Playoff
     await handleTelegramUpdate(bundle, api, {
@@ -148,10 +148,10 @@ describe("Telegram bot handlers, voting and notifications", () => {
       }
     });
     expect(fakeApi.editedMessages.at(-1)?.text).toContain("Одиссей");
-    expect(fakeApi.editedMessages.at(-1)?.text).toContain("5 Доминант");
-    expect(fakeApi.editedMessages.at(-1)?.text).toContain("5 Апелляций");
+    expect(fakeApi.editedMessages.at(-1)?.text).toContain("5 Ударов");
+    expect(fakeApi.editedMessages.at(-1)?.text).toContain("5 Щитов");
 
-    // 4. Step-by-step ballot casting in Telegram
+    // 4. One-click hero ballot casting in Telegram
     await handleTelegramUpdate(bundle, api, {
       update_id: 5,
       message: {
@@ -162,7 +162,7 @@ describe("Telegram bot handlers, voting and notifications", () => {
         text: MENU_BUTTONS.vote
       }
     });
-    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Доступные пары для бюллетеня");
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Открытые схватки для голосования");
 
     await handleTelegramUpdate(bundle, api, {
       update_id: 6,
@@ -177,7 +177,7 @@ describe("Telegram bot handlers, voting and notifications", () => {
         data: "v:d:0"
       }
     });
-    expect(fakeApi.editedMessages.at(-1)?.text).toContain("Шаг 1 из 3");
+    expect(fakeApi.editedMessages.at(-1)?.text).toContain("За кого кричит зал?");
 
     await handleTelegramUpdate(bundle, api, {
       update_id: 7,
@@ -192,37 +192,7 @@ describe("Telegram bot handlers, voting and notifications", () => {
         data: "v:h:A"
       }
     });
-    expect(fakeApi.editedMessages.at(-1)?.text).toContain("Шаг 2 из 3");
-
-    await handleTelegramUpdate(bundle, api, {
-      update_id: 8,
-      callback_query: {
-        id: "cb-5",
-        from: tgUser,
-        message: {
-          message_id: 4,
-          chat: { id: chatId, type: "private" },
-          date: 1700000007
-        },
-        data: "v:s:0"
-      }
-    });
-    expect(fakeApi.editedMessages.at(-1)?.text).toContain("Шаг 3 из 3");
-
-    await handleTelegramUpdate(bundle, api, {
-      update_id: 9,
-      callback_query: {
-        id: "cb-6",
-        from: tgUser,
-        message: {
-          message_id: 4,
-          chat: { id: chatId, type: "private" },
-          date: 1700000008
-        },
-        data: "v:c:primary"
-      }
-    });
-    expect(fakeApi.editedMessages.at(-1)?.text).toContain("Бюллетень секунданта записан");
+    expect(fakeApi.editedMessages.at(-1)?.text).toContain("Голос трибун записан");
 
     const votes = bundle.db.select().from(disputeVotesTable).all();
     expect(votes.some((v) => v.userId === subs[0]?.userId)).toBe(true);

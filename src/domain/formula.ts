@@ -1,6 +1,6 @@
 import { getDomainAffinity } from "./domains";
 import { createSeededRng, deterministicCoinFlip, getDeterministicJitter } from "./rng";
-import { applyVoteModifiersToHero } from "./voting";
+import { getHeroCrowdMultiplier } from "./voting";
 import type {
   DisputeAnnouncement,
   DisputeResolution,
@@ -25,25 +25,43 @@ export interface RawExchangeInput {
   appeal: HeroSkill;
   seed: string;
   jitterOverride?: number;
+  attackerMultiplier?: number;
+  defenderMultiplier?: number;
 }
 
 /**
- * Вычисляет один обмен диспута по формуле:
- * press = острота * (0.7 + 0.3 * глубина / 100) * affinity
- * hold  = твёрдость * (0.7 + 0.3 * находчивость / 100)
- * признание = max(0, round(press * j - hold))
- * удержание = round(min(press * j, hold))
+ * Вычисляет один обмен схватки по формуле:
+ * press = сила * (0.7 + 0.3 * хитрость / 100) * affinity * crowdMultiplier(attacker)
+ * hold  = крепость * (0.7 + 0.3 * ловкость / 100) * crowdMultiplier(defender)
+ * слава = max(0, round(press * j - hold))
+ * стойкость = round(min(press * j, hold))
  */
 export function evaluateExchange(input: RawExchangeInput): ExchangeStepResult {
-  const { step, phase, attackerSide, dominant, appeal, seed, jitterOverride } = input;
+  const {
+    step,
+    phase,
+    attackerSide,
+    dominant,
+    appeal,
+    seed,
+    jitterOverride,
+    attackerMultiplier = 1,
+    defenderMultiplier = 1
+  } = input;
   const defenderSide: DisputeSide = attackerSide === "A" ? "B" : "A";
   const affinity = getDomainAffinity(dominant.domain, appeal.domain);
   const jitter = jitterOverride ?? getDeterministicJitter(seed, step);
 
   const rawPress =
-    dominant.primaryStat * (0.7 + (0.3 * dominant.secondaryStat) / 100) * affinity;
+    dominant.primaryStat *
+    (0.7 + (0.3 * dominant.secondaryStat) / 100) *
+    affinity *
+    attackerMultiplier;
   const effectivePress = rawPress * jitter;
-  const rawHold = appeal.primaryStat * (0.7 + (0.3 * appeal.secondaryStat) / 100);
+  const rawHold =
+    appeal.primaryStat *
+    (0.7 + (0.3 * appeal.secondaryStat) / 100) *
+    defenderMultiplier;
 
   const acclaim = Math.max(0, Math.round(effectivePress - rawHold));
   const retention = Math.round(Math.min(effectivePress, rawHold));
@@ -127,9 +145,9 @@ export interface SimulateDisputeOptions {
 export function simulateDispute(options: SimulateDisputeOptions): DisputeSimulationResult {
   const { heroA, heroB, stage, seed, modifiers = [] } = options;
   const announcement = options.announcement ?? drawAnnouncement(heroA, heroB, seed);
-  const effectiveHeroA = applyVoteModifiersToHero(heroA, modifiers);
-  const effectiveHeroB = applyVoteModifiersToHero(heroB, modifiers);
-  const skillMap = createSkillLookup(effectiveHeroA, effectiveHeroB);
+  const multA = getHeroCrowdMultiplier(heroA.id, modifiers);
+  const multB = getHeroCrowdMultiplier(heroB.id, modifiers);
+  const skillMap = createSkillLookup(heroA, heroB);
 
   const getSkill = (id: string): HeroSkill => {
     const found = skillMap.get(id);
@@ -152,7 +170,9 @@ export function simulateDispute(options: SimulateDisputeOptions): DisputeSimulat
       attackerSide: "A",
       dominant: getSkill(announcement.sideA.dominantIds[slotIndex]!),
       appeal: getSkill(announcement.sideB.appealIds[slotIndex]!),
-      seed
+      seed,
+      attackerMultiplier: multA,
+      defenderMultiplier: multB
     });
     const exB = evaluateExchange({
       step: baseStep + 1,
@@ -160,7 +180,9 @@ export function simulateDispute(options: SimulateDisputeOptions): DisputeSimulat
       attackerSide: "B",
       dominant: getSkill(announcement.sideB.dominantIds[slotIndex]!),
       appeal: getSkill(announcement.sideA.appealIds[slotIndex]!),
-      seed
+      seed,
+      attackerMultiplier: multB,
+      defenderMultiplier: multA
     });
     exchanges.push(exA, exB);
     return [exA, exB];
