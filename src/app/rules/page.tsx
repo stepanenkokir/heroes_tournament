@@ -57,6 +57,9 @@ export default async function RulesPage() {
           <p style={{ color: "var(--ink-soft)" }}>{messages.rules.s3Lead}</p>
           <pre className="formula-pre">{messages.rules.formula}</pre>
           <p style={{ color: "var(--ink-soft)", fontSize: "0.88rem" }}>{messages.rules.s3Note}</p>
+          <p style={{ color: "var(--ink-soft)", fontSize: "0.88rem", marginTop: "0.75rem" }}>
+            {messages.rules.s3Lesson}
+          </p>
         </article>
 
         <article className="rule-card">

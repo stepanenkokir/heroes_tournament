@@ -79,6 +79,7 @@ export interface Messages {
     resolutionSealed: string;
     resolutionDecisive: string;
     resolutionGlory: string;
+    lessonLine: string;
     dispute: string;
     exchanges4: string;
     retentionLine: string;
@@ -219,6 +220,7 @@ export interface Messages {
     s3Lead: string;
     formula: string;
     s3Note: string;
+    s3Lesson: string;
     s4Title: string;
     s4Lead: string;
     s4b1: string;

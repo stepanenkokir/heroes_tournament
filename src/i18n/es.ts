@@ -88,6 +88,8 @@ export const es: Messages = {
     resolutionSealed: "Decidió el truco secreto en el sobre",
     resolutionDecisive: "Decidido en golpes extra ({a}:{b})",
     resolutionGlory: "Decidió la Moneda al aire",
+    lessonLine:
+      "{name} aprendió de la derrota: {skill}, {stat} {before} → {after}. El siguiente duelo ya usa esa cifra.",
     dispute: "DUELO",
     exchanges4: "4 turnos",
     retentionLine: "ag. {a} · {b}",
@@ -236,8 +238,8 @@ export const es: Messages = {
     lead: "Aquí nadie rompe sillas: los héroes compiten con ingenio, labia y nervios de acero. Uno lanza un Golpe y el otro levanta el Escudo.",
     s1Title: "1. Los 50 héroes y sus 10 trucos",
     s1Lead: "Hay 50 héroes de cuentos populares, mitos y libros clásicos de aventuras en dominio público; en cada copa entran 16 (todos mezclados o por tema: Mito y bylina, Camino y mar, Pícaros, Cara a cara). Cada héroe trae 10 trucos:",
-    s1Dom: "5 Golpes — para atacar. Tienen Fuerza (30–90) y Astucia (30–90).",
-    s1App: "5 Escudos — para parar el golpe y contestar. Tienen Dureza (30–90) y Agilidad (30–90).",
+    s1Dom: "5 Golpes — para atacar. Empiezan con Fuerza (30–90) y Astucia (30–90).",
+    s1App: "5 Escudos — para parar el golpe y contestar. Empiezan con Dureza (30–90) y Agilidad (30–90).",
     s1Day: "El día del duelo se abren 2 Golpes y 2 Escudos de cada lado. El 3.er par queda cerrado en un sobre secreto que solo se rompe si hay empate en una eliminatoria.",
     s2Title: "2. Los seis palos: quién gana a quién",
     s2Lead:
@@ -249,6 +251,8 @@ export const es: Messages = {
       "golpe  = fuerza * (0.7 + 0.3 * astucia / 100) * palo * grada\nescudo = dureza * (0.7 + 0.3 * agilidad / 100) * grada\ngloria = max(0, round(golpe * chispa - escudo))\naguante = round(min(golpe * chispa, escudo))",
     s3Note:
       "La chispa (0.95..1.05) sale del código del duelo para que el resultado nunca cambie al repetirlo. Lo que supera al escudo suma Gloria (el marcador). Lo que el escudo frena suma Aguante y sirve para desempatar en el grupo.",
+    s3Lesson:
+      "Tras una derrota cerrada, el perdedor gana para siempre +1 de Fuerza en el golpe o +1 de Dureza en el escudo que le falló. Ese duelo sigue con las cifras viejas; la nueva entra en el siguiente. El ganador no crece. No hay tope.",
     s4Title: "4. Grupos, sobre secreto y Moneda al aire",
     s4Lead:
       "En grupos, ganar da 3 puntos, empatar 1 y perder 0. Si empatan a puntos, se mira en orden:",

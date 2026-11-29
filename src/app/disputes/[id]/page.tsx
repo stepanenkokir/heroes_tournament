@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { USER_COOKIE, verifyUserSession } from "@/auth-cookie";
+import { buildLessonLine } from "@/components/lesson-line";
 import { DomainBadge } from "@/components/DomainBadge";
 import { HeroEmblem } from "@/components/HeroEmblem";
 import { VotePanel } from "@/components/VotePanel";
@@ -67,6 +68,7 @@ export default async function DisputeProtocolPage({
       : dispute.winnerSide === "B"
         ? fill(messages.dispute.winner, { name: heroB?.name ?? "" })
         : messages.dispute.draw;
+  const lessonLine = buildLessonLine(data.card, locale, messages);
 
   return (
     <div>
@@ -313,6 +315,7 @@ export default async function DisputeProtocolPage({
           <div className="protocol-outcome-bar">
             <strong>{outcomeVerdict}</strong>
             <span className="protocol-outcome-bar__reason">{resolutionReason}</span>
+            {lessonLine ? <p className="protocol-lesson">{lessonLine}</p> : null}
           </div>
 
           <section className="section-block">

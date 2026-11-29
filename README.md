@@ -1,6 +1,6 @@
 # Heroes Tournament
 
-Spectator portal for a seeded contest of sixteen literary and legendary heroes. Each meeting is an intellectual dispute: attacking skills (dominants) press, answering skills (appeals) hold, and a deterministic formula turns the exchange into acclaim, retention, and an Elo proof. Nothing is random at read time — every protocol is replayable from its seed.
+Spectator portal for a seeded contest of sixteen literary and legendary heroes. Each meeting is an intellectual dispute: attacking skills (dominants) press, answering skills (appeals) hold, and a deterministic formula turns the exchange into acclaim, retention, and an Elo proof. Nothing is random at read time. Skill order, pots, and the glory lot replay from the dispute seed. Crowd support is drawn once, when the dispute is announced, from fresh OS entropy and then frozen in the vote snapshot.
 
 The UI is localized in English, Spanish, and Russian. The default locale is Russian (`Europe/Moscow` for the schedule). This document is English only; product copy lives in `src/i18n`.
 
@@ -102,7 +102,7 @@ Sixteen fairy-tale, mythic, and storybook heroes per cup (drawn from a 50-hero p
 
 - Strike (`dominant`): power (primary) and guile (secondary)
 - Shield (`appeal`): toughness (primary) and agility (secondary)
-- Crowd boost: spectators vote for one of the two heroes before the match day. A tie or zero votes gives `1.0×` to both; the hero with strictly more votes gets `+2%..+6%` (`1.02×..1.06×`) applied to all of their strikes and shields.
+- Crowd boost: spectators vote for one of the two heroes before the match day. On top of those ballots, the hall itself is simulated: each hero independently receives 1–123 votes from `crypto.randomInt` when the dispute is announced. A tie or zero votes gives `1.0×` to both; the hero with strictly more votes gets `+2%..+6%` (`1.02×..1.06×`) applied to all of their strikes and shields. The draw is frozen with the snapshot, so reading the protocol does not roll again. A new `npm run seed` draws the hall again and does not have to repeat the scores.
 
 ## Public domain & legal policy
 
@@ -141,7 +141,7 @@ retention = round(min(press * jitter, hold))
 
 Elo starts at 1500 and continues across cups. K is 20 in groups, 28 in the quarterfinals and semifinals, and 36 in the final. Expected score is the standard logistic curve with divisor 400. Every update is stored as a rating event so the ledger can be recomputed and checked.
 
-The default seed builds eleven editions relative to today (`src/db/engine.ts`, `buildDefaultTournamentSpecs`): ten completed cups and the current eleventh cup, which is two days in. Each edition draws 16 entrants from the 50-hero pool (open draw or themed draw: Myth & Bylina, Road & Sea, Tricksters, Direct Argument). Edition seeds are fixed strings, so the same calendar date always rebuilds the same database.
+The default seed builds eleven editions relative to today (`src/db/engine.ts`, `buildDefaultTournamentSpecs`): ten completed cups and the current eleventh cup, which is two days in. Each edition draws 16 entrants from the 50-hero pool (open draw or themed draw: Myth & Bylina, Road & Sea, Tricksters, Direct Argument). Edition seeds are fixed strings, so the draw and the skill announcements replay. Hall votes are not part of that seed: closing or announcing a dispute freezes a fresh 1–123 count per hero, and a later seed of the same calendar date does not have to repeat acclaim, group tables, or champions. Pass `{ hallSupport: false }` to `seedFullPortalDatabase` when a run must stay deterministic.
 
 ## Layout
 
@@ -162,4 +162,4 @@ Hero names in the database stay in their canonical form. Translated epithets, or
 
 ## Tests
 
-`npm test` covers the exchange formula, domain ring, Elo ledger, tournament draw, monograms, seed invariants, locale negotiation, and Telegram bot handlers, ballot casting, and notification deduplication. The seed test builds an in-memory database and checks that completed disputes, announcements, and the rating ledger stay consistent.
+`npm test` covers the exchange formula, domain ring, Elo ledger, tournament draw, monograms, seed invariants, hall-vote range, locale negotiation, and Telegram bot handlers, ballot casting, and notification deduplication. The seed test builds an in-memory database twice with hall support off and checks that completed disputes, announcements, and the rating ledger stay consistent. A separate case checks that two seeds with the hall on do not repeat the same vote counts.

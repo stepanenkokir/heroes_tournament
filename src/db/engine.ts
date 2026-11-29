@@ -1,8 +1,10 @@
-import { and, asc, eq } from "drizzle-orm";
+import { randomInt } from "node:crypto";
+import { and, asc, eq, or } from "drizzle-orm";
 import {
   buildGroupRoundRobinSchedule,
   buildProtocolCommentary,
   calculateEloUpdate,
+  chooseDefeatLesson,
   computeGroupStandings,
   computeVoteSnapshot,
   drawAnnouncement,
@@ -19,6 +21,8 @@ import {
   type CompletedGroupMatchRecord,
   type DisputeAnnouncement,
   type DisputeSide,
+  type HeroDefinition,
+  type HeroSkill,
   type DisputeStage,
   type GroupAssignment,
   type GroupCode,
@@ -44,6 +48,7 @@ import {
   heroSubmissionsTable,
   oauthAccountsTable,
   ratingEventsTable,
+  skillLessonsTable,
   skillsTable,
   tournamentGroupsTable,
   tournamentParticipantsTable,
@@ -53,6 +58,59 @@ import {
 } from "./schema";
 
 export const REPUTATION_PROPOSAL_THRESHOLD = 3;
+export const HALL_CROWD_USER_ID = "hall-crowd";
+export const HALL_VOTE_MIN = 1;
+export const HALL_VOTE_MAX = 123;
+
+export interface PortalSeedOptions {
+  hallSupport?: boolean;
+}
+
+function hallSupportEnabled(options?: PortalSeedOptions): boolean {
+  return options?.hallSupport !== false;
+}
+
+/** Независимый CSPRNG-розыгрыш: каждый вызов читает новую энтропию и не зависит от сида боя. */
+export function drawHallVoteCount(
+  minInclusive: number = HALL_VOTE_MIN,
+  maxInclusive: number = HALL_VOTE_MAX
+): number {
+  return randomInt(minInclusive, maxInclusive + 1);
+}
+
+function ensureHallSupportBallots(
+  bundle: AppDbBundle,
+  dispute: { id: string; heroAId: string; heroBId: string; scheduledDate: string }
+): void {
+  const { db } = bundle;
+  const alreadyDrawn = db
+    .select({ id: disputeVotesTable.id })
+    .from(disputeVotesTable)
+    .where(
+      and(eq(disputeVotesTable.disputeId, dispute.id), eq(disputeVotesTable.userId, HALL_CROWD_USER_ID))
+    )
+    .all();
+
+  if (alreadyDrawn.length > 0) {
+    return;
+  }
+
+  const stampedAt = dispute.scheduledDate;
+  for (const heroId of [dispute.heroAId, dispute.heroBId]) {
+    db.insert(disputeVotesTable)
+      .values({
+        id: `hall:${dispute.id}:${heroId}`,
+        disputeId: dispute.id,
+        userId: HALL_CROWD_USER_ID,
+        heroId,
+        weight: drawHallVoteCount(),
+        reputationAwarded: true,
+        createdAt: stampedAt,
+        updatedAt: stampedAt
+      })
+      .run();
+  }
+}
 
 export interface TournamentEditionSpec {
   id: string;
@@ -68,6 +126,7 @@ export interface TournamentEditionSpec {
 
 export function clearAllTables(bundle: AppDbBundle): void {
   bundle.sqlite.exec(`
+    DELETE FROM skill_lessons;
     DELETE FROM dispute_commentaries;
     DELETE FROM hero_submissions;
     DELETE FROM user_achievements;
@@ -470,7 +529,8 @@ export function castDisputeBallot(
 export function freezeDisputeVoteSnapshot(
   bundle: AppDbBundle,
   disputeId: string,
-  frozenAt: string = getMoscowTodayIso()
+  frozenAt: string = getMoscowTodayIso(),
+  options?: PortalSeedOptions
 ): SkillStatModifier[] {
   const { db } = bundle;
   const existing = db
@@ -484,6 +544,18 @@ export function freezeDisputeVoteSnapshot(
       heroId: row.heroId,
       appliedBonus: row.appliedBonus
     }));
+  }
+
+  if (hallSupportEnabled(options)) {
+    const dispute = db.select().from(disputesTable).where(eq(disputesTable.id, disputeId)).get();
+    if (dispute?.heroAId && dispute.heroBId) {
+      ensureHallSupportBallots(bundle, {
+        id: dispute.id,
+        heroAId: dispute.heroAId,
+        heroBId: dispute.heroBId,
+        scheduledDate: dispute.scheduledDate
+      });
+    }
   }
 
   const ballots = db
@@ -500,7 +572,7 @@ export function freezeDisputeVoteSnapshot(
     ballots.map((b) => ({
       userId: b.userId,
       heroId: b.heroId,
-      weight: (b.weight === 2 ? 2 : 1) as VoteWeight
+      weight: b.weight
     }))
   );
 
@@ -640,13 +712,14 @@ function loadAnnouncementFromDb(
 
 function ensureDisputeAnnounced(
   bundle: AppDbBundle,
-  disputeRow: typeof disputesTable.$inferSelect
+  disputeRow: typeof disputesTable.$inferSelect,
+  options?: PortalSeedOptions
 ): DisputeAnnouncement | null {
   if (!disputeRow.heroAId || !disputeRow.heroBId) {
     return null;
   }
 
-  freezeDisputeVoteSnapshot(bundle, disputeRow.id, disputeRow.scheduledDate);
+  freezeDisputeVoteSnapshot(bundle, disputeRow.id, disputeRow.scheduledDate, options);
 
   const existing = loadAnnouncementFromDb(bundle, disputeRow.id, disputeRow.seed);
   if (existing) {
@@ -916,25 +989,63 @@ function recordDisputeCommentaries(
   }
 }
 
+function heroWithStoredStats(
+  heroId: string,
+  skillRows: ReadonlyArray<typeof skillsTable.$inferSelect>
+): HeroDefinition {
+  const base = HERO_BY_ID.get(heroId);
+  if (!base) {
+    throw new Error(`Unknown hero ${heroId}`);
+  }
+  const byId = new Map(skillRows.map((row) => [row.id, row]));
+  const overlay = (skill: HeroSkill): HeroSkill => {
+    const row = byId.get(skill.id);
+    if (!row) {
+      return skill;
+    }
+    return {
+      ...skill,
+      primaryStat: row.primaryStat,
+      secondaryStat: row.secondaryStat
+    };
+  };
+  return {
+    ...base,
+    dominants: base.dominants.map(overlay),
+    appeals: base.appeals.map(overlay)
+  };
+}
+
 function completeDispute(
   bundle: AppDbBundle,
   disputeRow: typeof disputesTable.$inferSelect,
-  nextSequenceGetter: () => number
+  nextSequenceGetter: () => number,
+  options?: PortalSeedOptions
 ): void {
   const { db } = bundle;
   if (!disputeRow.heroAId || !disputeRow.heroBId) {
     throw new Error(`Cannot complete dispute ${disputeRow.id} without both heroes assigned`);
   }
 
-  const announcement = ensureDisputeAnnounced(bundle, disputeRow);
+  const announcement = ensureDisputeAnnounced(bundle, disputeRow, options);
   if (!announcement) {
     throw new Error(`Failed to announce dispute ${disputeRow.id}`);
   }
 
-  const modifiers = freezeDisputeVoteSnapshot(bundle, disputeRow.id, disputeRow.scheduledDate);
+  const modifiers = freezeDisputeVoteSnapshot(
+    bundle,
+    disputeRow.id,
+    disputeRow.scheduledDate,
+    options
+  );
 
-  const heroA = HERO_BY_ID.get(disputeRow.heroAId)!;
-  const heroB = HERO_BY_ID.get(disputeRow.heroBId)!;
+  const skillRows = db
+    .select()
+    .from(skillsTable)
+    .where(or(eq(skillsTable.heroId, disputeRow.heroAId), eq(skillsTable.heroId, disputeRow.heroBId))!)
+    .all();
+  const heroA = heroWithStoredStats(disputeRow.heroAId, skillRows);
+  const heroB = heroWithStoredStats(disputeRow.heroBId, skillRows);
 
   const sim = simulateDispute({
     heroA,
@@ -1097,6 +1208,34 @@ function completeDispute(
       .where(eq(tournamentsTable.id, disputeRow.tournamentId))
       .run();
   }
+
+  if (sim.winnerSide) {
+    const loserSide = sim.winnerSide === "A" ? "B" : "A";
+    const loser = loserSide === "A" ? heroA : heroB;
+    const lesson = chooseDefeatLesson({
+      exchanges: sim.exchanges,
+      resolution: sim.resolution,
+      loserSide,
+      skills: [...loser.dominants, ...loser.appeals]
+    });
+    if (lesson) {
+      db.insert(skillLessonsTable)
+        .values({
+          id: `${disputeRow.id}:lesson`,
+          disputeId: disputeRow.id,
+          heroId: lesson.heroId,
+          skillId: lesson.skillId,
+          statKind: lesson.statKind,
+          valueBefore: lesson.valueBefore,
+          valueAfter: lesson.valueAfter
+        })
+        .run();
+      db.update(skillsTable)
+        .set({ primaryStat: lesson.valueAfter })
+        .where(eq(skillsTable.id, lesson.skillId))
+        .run();
+    }
+  }
 }
 
 export interface TimelineSyncSummary {
@@ -1111,7 +1250,8 @@ export interface TimelineSyncSummary {
  */
 export function syncPortalTimeline(
   bundle: AppDbBundle,
-  asOfDateIso: string = getMoscowTodayIso()
+  asOfDateIso: string = getMoscowTodayIso(),
+  options?: PortalSeedOptions
 ): TimelineSyncSummary {
   const { sqlite, db } = bundle;
   let completedNow = 0;
@@ -1150,10 +1290,10 @@ export function syncPortalTimeline(
 
         for (const dispute of dayDisputes) {
           if (dispute.scheduledDate < asOfDateIso && dispute.status !== "completed") {
-            completeDispute(bundle, dispute, nextSequence);
+            completeDispute(bundle, dispute, nextSequence, options);
             completedNow += 1;
           } else if (dispute.scheduledDate === asOfDateIso && dispute.status === "scheduled") {
-            if (ensureDisputeAnnounced(bundle, dispute)) {
+            if (ensureDisputeAnnounced(bundle, dispute, options)) {
               announcedNow += 1;
             }
           }
@@ -1297,7 +1437,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
 
 export function seedFullPortalDatabase(
   bundle: AppDbBundle,
-  todayIso: string = getMoscowTodayIso()
+  todayIso: string = getMoscowTodayIso(),
+  options?: PortalSeedOptions
 ): void {
   const { sqlite, db } = bundle;
 
@@ -1310,7 +1451,7 @@ export function seedFullPortalDatabase(
       createScheduledTournament(bundle, spec);
       // Прогоняем синхронизацию после каждого кубка, чтобы жеребьёвка следующего
       // кубка использовала актуальный пересчитанный рейтинг Эло героев!
-      syncPortalTimeline(bundle, todayIso);
+      syncPortalTimeline(bundle, todayIso, options);
     }
   });
 
