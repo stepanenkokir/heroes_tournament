@@ -177,8 +177,6 @@ CREATE TABLE IF NOT EXISTS dispute_votes (
   dispute_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   hero_id TEXT NOT NULL,
-  skill_id TEXT NOT NULL,
-  stat TEXT NOT NULL,
   weight INTEGER NOT NULL DEFAULT 1,
   reputation_awarded INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
@@ -189,8 +187,6 @@ CREATE TABLE IF NOT EXISTS dispute_vote_snapshots (
   id TEXT PRIMARY KEY,
   dispute_id TEXT NOT NULL,
   hero_id TEXT NOT NULL,
-  skill_id TEXT NOT NULL,
-  stat TEXT NOT NULL,
   total_weight INTEGER NOT NULL,
   share REAL NOT NULL,
   raw_bonus REAL NOT NULL,
@@ -262,6 +258,13 @@ function ensureColumnsMigrated(sqlite: BetterSqliteDatabase): void {
   }
   if (!names.has("theme_id")) {
     sqlite.exec("ALTER TABLE tournaments ADD COLUMN theme_id TEXT;");
+  }
+
+  const voteColumns = sqlite.pragma("table_info(dispute_votes)") as Array<{ name: string }>;
+  const voteNames = new Set(voteColumns.map((c) => c.name));
+  if (voteNames.has("skill_id") || voteNames.has("stat")) {
+    sqlite.exec("DROP TABLE IF EXISTS dispute_votes; DROP TABLE IF EXISTS dispute_vote_snapshots;");
+    sqlite.exec(BOOTSTRAP_DDL);
   }
 }
 

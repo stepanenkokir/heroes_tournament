@@ -452,40 +452,68 @@ describe("Эло и журнал рейтинга", () => {
     expect(openField).toHaveLength(16);
   });
 
-  it("пересчитывает голоса с бюджетом 6, prior 24 и потолком +3 без мутации базового ростера", () => {
-    const tenVotes = Array.from({ length: 10 }, (_, idx) => ({
+  it("пересчитывает поддержку зала: 0% при ничьей, от +2% до потолка +6% лидеру, множа все его удары и щиты", () => {
+    // 1. Ноль голосов или ничья -> бонус 0% у обоих
+    expect(computeVoteSnapshot([]).adjustments).toEqual([]);
+    const tieVotes = [
+      { userId: "u-1", heroId: "kolobok", weight: 1 as const },
+      { userId: "u-2", heroId: "puss-in-boots", weight: 1 as const }
+    ];
+    const snapTie = computeVoteSnapshot(tieVotes);
+    expect(snapTie.totalMatchWeight).toBe(2);
+    expect(snapTie.adjustments.every((a) => a.appliedBonus === 0 && a.multiplier === 1)).toBe(true);
+
+    // 2. Минимальный перевес (51 против 49) -> ровно +2% у лидера, 0% у второго
+    const closeVotes = [
+      ...Array.from({ length: 51 }, (_, idx) => ({
+        userId: `u-a-${idx}`,
+        heroId: "kolobok",
+        weight: 1 as const
+      })),
+      ...Array.from({ length: 49 }, (_, idx) => ({
+        userId: `u-b-${idx}`,
+        heroId: "puss-in-boots",
+        weight: 1 as const
+      }))
+    ];
+    const snapClose = computeVoteSnapshot(closeVotes);
+    expect(snapClose.adjustments.find((a) => a.heroId === "kolobok")?.appliedBonus).toBe(2);
+    expect(snapClose.adjustments.find((a) => a.heroId === "puss-in-boots")?.appliedBonus).toBe(0);
+
+    // 3. Единогласно (100% за одного героя) -> потолок +6%
+    const unanimousVotes = Array.from({ length: 20 }, (_, idx) => ({
       userId: `u-${idx}`,
-      heroId: "odysseus",
-      skillId: "odysseus:dom:1",
-      stat: "primary" as const,
+      heroId: "kolobok",
       weight: 1 as const
     }));
-    const snap10 = computeVoteSnapshot(tenVotes);
-    expect(snap10.totalMatchWeight).toBe(10);
-    expect(snap10.adjustments[0]?.appliedBonus).toBe(2);
+    const snapUnanimous = computeVoteSnapshot(unanimousVotes);
+    expect(snapUnanimous.adjustments[0]?.appliedBonus).toBe(6);
+    expect(snapUnanimous.adjustments[0]?.multiplier).toBe(1.06);
 
-    const fortyVotes = Array.from({ length: 40 }, (_, idx) => ({
-      userId: `u-${idx}`,
-      heroId: "odysseus",
-      skillId: "odysseus:dom:1",
-      stat: "primary" as const,
-      weight: 1 as const
-    }));
-    const snap40 = computeVoteSnapshot(fortyVotes);
-    expect(snap40.adjustments[0]?.appliedBonus).toBe(3);
-
-    const baseHeroA = HERO_BY_ID.get("odysseus")!;
-    const baseHeroB = HERO_BY_ID.get("sherlock-holmes")!;
+    const baseHeroA = HERO_BY_ID.get("kolobok")!;
+    const baseHeroB = HERO_BY_ID.get("puss-in-boots")!;
     const baseStatBefore = baseHeroA.dominants[0]!.primaryStat;
 
-    simulateDispute({
+    const simWithoutBoost = simulateDispute({
+      heroA: baseHeroA,
+      heroB: baseHeroB,
+      stage: "group",
+      seed: "vote-mod-test"
+    });
+    const simWithBoost = simulateDispute({
       heroA: baseHeroA,
       heroB: baseHeroB,
       stage: "group",
       seed: "vote-mod-test",
-      modifiers: snap40.adjustments
+      modifiers: snapUnanimous.adjustments
     });
 
     expect(baseHeroA.dominants[0]!.primaryStat).toBe(baseStatBefore);
+    expect(simWithBoost.exchanges[0]!.rawPress).toBeGreaterThan(
+      simWithoutBoost.exchanges[0]!.rawPress
+    );
+    expect(simWithBoost.exchanges[1]!.rawHold).toBeGreaterThan(
+      simWithoutBoost.exchanges[1]!.rawHold
+    );
   });
 });

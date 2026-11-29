@@ -42,8 +42,6 @@ import type {
 
 interface VoteDraftSession {
   disputeId: string;
-  side?: "A" | "B";
-  skillId?: string;
 }
 
 const voteSessions = new Map<string, VoteDraftSession>();
@@ -92,19 +90,19 @@ function buildVoteDisputeListView(
   const voteByDispute = new Map(userVotes.map((v) => [v.disputeId, v]));
 
   const lines: string[] = [
-    `<b>🗳 Голосование секундантов · ${escapeHtml(home.activeTournament?.title ?? "Текущий кубок")}</b>`,
-    `Выберите открытый диспут, чтобы поддержать характеристику навыка одного из героев (бюджет матча +6, потолок +3 к стате).`
+    `<b>🗳 Поддержка зала · ${escapeHtml(home.activeTournament?.title ?? "Текущий кубок")}</b>`,
+    `Жми на пару и выбирай, за кого болеешь! У кого голосов больше — у того все удары и щиты крепче на +2…+6%.`
   ];
 
   if (home.todayDisputes.length > 0) {
     lines.push(
       ``,
-      `<i>Сегодняшние объявленные битвы (${home.todayIso}) уже зафиксировали снимок голосов.</i>`
+      `<i>Сегодняшние схватки (${home.todayIso}) уже идут — голоса на них заморожены.</i>`
     );
   }
 
   if (openCards.length === 0) {
-    lines.push(``, `Сейчас нет открытых пар со статусом «В расписании».`);
+    lines.push(``, `Сейчас нет открытых пар со статусом «Ждём день боя».`);
     return {
       text: lines.join("\n"),
       replyMarkup: {
@@ -113,7 +111,7 @@ function buildVoteDisputeListView(
     };
   }
 
-  lines.push(``, `<b>Доступные пары для бюллетеня:</b>`);
+  lines.push(``, `<b>Открытые схватки для голосования:</b>`);
   const buttons: InlineKeyboardMarkup["inline_keyboard"] = [];
 
   openCards.forEach((card, idx) => {
@@ -150,114 +148,22 @@ function buildVoteHeroStepView(card: DisputeCardView): {
   const heroB = card.heroB!;
 
   const lines: string[] = [
-    `<b>🗳 Шаг 1 из 3 · Выбор стороны спора</b>`,
+    `<b>🗳 За кого кричит зал?</b>`,
     `${escapeHtml(stage)} · ${card.dispute.scheduledDate}`,
     ``,
-    `Сторона A: <b>${escapeHtml(heroA.name)}</b> (${heroA.currentRating} Эло) — <i>${escapeHtml(heroA.epithet)}</i>`,
-    `Сторона B: <b>${escapeHtml(heroB.name)}</b> (${heroB.currentRating} Эло) — <i>${escapeHtml(heroB.epithet)}</i>`,
+    `Сторона A: <b>${escapeHtml(heroA.name)}</b> (рейтинг ${heroA.currentRating}) — <i>${escapeHtml(heroA.epithet)}</i>`,
+    `Сторона B: <b>${escapeHtml(heroB.name)}</b> (рейтинг ${heroB.currentRating}) — <i>${escapeHtml(heroB.epithet)}</i>`,
     ``,
-    `Выберите персонажа, чей навык хотите усилить:`
+    `Жми на героя, за которого болеешь! Если зал выберет его — все его удары и щиты станут крепче на 2–6%.`
   ];
 
   return {
     text: lines.join("\n"),
     replyMarkup: {
       inline_keyboard: [
-        [{ text: `Сторона A: ${heroA.name}`, callback_data: "v:h:A" }],
-        [{ text: `Сторона B: ${heroB.name}`, callback_data: "v:h:B" }],
+        [{ text: `📣 Болею за: ${heroA.name}`, callback_data: "v:h:A" }],
+        [{ text: `📣 Болею за: ${heroB.name}`, callback_data: "v:h:B" }],
         [{ text: "← К списку пар", callback_data: "v:list" }]
-      ]
-    }
-  };
-}
-
-function buildVoteSkillStepView(
-  card: DisputeCardView,
-  side: "A" | "B"
-): { text: string; replyMarkup: InlineKeyboardMarkup } {
-  const hero = side === "A" ? card.heroA! : card.heroB!;
-  const skills = (side === "A" ? card.skillsA : card.skillsB)
-    .slice()
-    .sort((a, b) => {
-      if (a.kind !== b.kind) {
-        return a.kind === "dominant" ? -1 : 1;
-      }
-      return a.slot - b.slot;
-    });
-
-  const lines: string[] = [
-    `<b>🗳 Шаг 2 из 3 · Выбор навыка героя ${escapeHtml(hero.name)}</b>`,
-    `Выберите одну из 5 доминант или 5 апелляций:`
-  ];
-
-  const rows: InlineKeyboardMarkup["inline_keyboard"] = [];
-
-  skills.forEach((s, idx) => {
-    const kindLabel = s.kind === "dominant" ? "⚔️ Дом." : "🛡 Апел.";
-    lines.push(
-      `${idx + 1}. ${kindLabel} <b>${escapeHtml(s.title)}</b> [${domainTitleRu(s.domain)} · ${s.primaryStat}/${s.secondaryStat}]`
-    );
-    rows.push([
-      {
-        text: `${kindLabel} ${s.title} (${s.primaryStat}/${s.secondaryStat})`,
-        callback_data: `v:s:${idx}`
-      }
-    ]);
-  });
-
-  rows.push([{ text: "← Назад к выбору героя", callback_data: "v:back:hero" }]);
-
-  return {
-    text: lines.join("\n"),
-    replyMarkup: { inline_keyboard: rows }
-  };
-}
-
-function buildVoteStatStepView(
-  card: DisputeCardView,
-  side: "A" | "B",
-  skillIdx: number
-): { text: string; replyMarkup: InlineKeyboardMarkup; skillId: string } | null {
-  const hero = side === "A" ? card.heroA! : card.heroB!;
-  const skills = (side === "A" ? card.skillsA : card.skillsB)
-    .slice()
-    .sort((a, b) => {
-      if (a.kind !== b.kind) {
-        return a.kind === "dominant" ? -1 : 1;
-      }
-      return a.slot - b.slot;
-    });
-  const skill = skills[skillIdx];
-  if (!skill) {
-    return null;
-  }
-
-  const primaryLabel =
-    skill.kind === "dominant"
-      ? `Первичная: Острота (${skill.primaryStat})`
-      : `Первичная: Твёрдость (${skill.primaryStat})`;
-  const secondaryLabel =
-    skill.kind === "dominant"
-      ? `Вторичная: Глубина (${skill.secondaryStat})`
-      : `Вторичная: Находчивость (${skill.secondaryStat})`;
-
-  const lines: string[] = [
-    `<b>🗳 Шаг 3 из 3 · Выбор характеристики</b>`,
-    `Герой: <b>${escapeHtml(hero.name)}</b>`,
-    `Навык: <b>${escapeHtml(skill.title)}</b> (${domainTitleRu(skill.domain)})`,
-    `<i>${escapeHtml(skill.description)}</i>`,
-    ``,
-    `Какую характеристику направить в снимок голосов?`
-  ];
-
-  return {
-    skillId: skill.id,
-    text: lines.join("\n"),
-    replyMarkup: {
-      inline_keyboard: [
-        [{ text: primaryLabel, callback_data: "v:c:primary" }],
-        [{ text: secondaryLabel, callback_data: "v:c:secondary" }],
-        [{ text: "← Назад к навыкам", callback_data: `v:h:${side}` }]
       ]
     }
   };
@@ -578,107 +484,27 @@ async function handleCallbackQuery(
       const protocol = session
         ? getDisputeProtocolView(session.disputeId, bundle)
         : null;
-      if (!protocol || !protocol.card.heroA || !protocol.card.heroB) {
+      if (!protocol || !session || !protocol.card.heroA || !protocol.card.heroB) {
         await api.answerCallbackQuery({
           callbackQueryId: query.id,
-          text: "Сначала выберите диспут",
-          showAlert: true
-        });
-        return;
-      }
-      voteSessions.set(String(chatId), {
-        disputeId: protocol.card.dispute.id,
-        side
-      });
-      const stepView = buildVoteSkillStepView(protocol.card, side);
-      await api.editMessageText({
-        chatId,
-        messageId,
-        text: stepView.text,
-        replyMarkup: stepView.replyMarkup
-      });
-      await api.answerCallbackQuery({ callbackQueryId: query.id });
-      return;
-    }
-
-    if (data.startsWith("v:s:")) {
-      const skillIdx = Number.parseInt(data.slice(4), 10);
-      const session = voteSessions.get(String(chatId));
-      const protocol =
-        session && session.side
-          ? getDisputeProtocolView(session.disputeId, bundle)
-          : null;
-      if (!protocol || !session?.side || !protocol.card.heroA || !protocol.card.heroB) {
-        await api.answerCallbackQuery({
-          callbackQueryId: query.id,
-          text: "Сначала выберите сторону спора",
-          showAlert: true
-        });
-        return;
-      }
-      const statStep = buildVoteStatStepView(protocol.card, session.side, skillIdx);
-      if (!statStep) {
-        await api.answerCallbackQuery({
-          callbackQueryId: query.id,
-          text: "Навык не найден",
-          showAlert: true
-        });
-        return;
-      }
-      voteSessions.set(String(chatId), {
-        disputeId: protocol.card.dispute.id,
-        side: session.side,
-        skillId: statStep.skillId
-      });
-      await api.editMessageText({
-        chatId,
-        messageId,
-        text: statStep.text,
-        replyMarkup: statStep.replyMarkup
-      });
-      await api.answerCallbackQuery({ callbackQueryId: query.id });
-      return;
-    }
-
-    if (data === "v:c:primary" || data === "v:c:secondary") {
-      const stat: SkillStatKind = data === "v:c:secondary" ? "secondary" : "primary";
-      const session = voteSessions.get(String(chatId));
-      const protocol =
-        session?.disputeId && session.side && session.skillId
-          ? getDisputeProtocolView(session.disputeId, bundle)
-          : null;
-
-      if (!protocol || !session?.side || !session.skillId) {
-        await api.answerCallbackQuery({
-          callbackQueryId: query.id,
-          text: "Сессия голосования истекла, выберите пару заново",
+          text: "Сначала выберите схватку",
           showAlert: true
         });
         return;
       }
 
       const targetHero =
-        session.side === "A" ? protocol.card.heroA : protocol.card.heroB;
-      if (!targetHero) {
-        await api.answerCallbackQuery({
-          callbackQueryId: query.id,
-          text: "Герой пары ещё не определён",
-          showAlert: true
-        });
-        return;
-      }
+        side === "A" ? protocol.card.heroA : protocol.card.heroB;
 
       try {
         castDisputeBallot(bundle, {
           disputeId: session.disputeId,
           userId: user.id,
           heroId: targetHero.id,
-          skillId: session.skillId,
-          stat,
           weight: 1
         });
       } catch (err) {
-        const errMsg = err instanceof Error ? err.message : "Ошибка записи бюллетеня";
+        const errMsg = err instanceof Error ? err.message : "Ошибка записи голоса";
         await api.answerCallbackQuery({
           callbackQueryId: query.id,
           text: errMsg,
@@ -688,33 +514,26 @@ async function handleCallbackQuery(
       }
 
       const updated = getDisputeProtocolView(session.disputeId, bundle)!;
-      const chosenSkill = [
-        ...updated.card.skillsA,
-        ...updated.card.skillsB
-      ].find((s) => s.id === session.skillId);
-      const statTitle =
-        stat === "primary"
-          ? "Первичная (Острота / Твёрдость)"
-          : "Вторичная (Глубина / Находчивость)";
-
       const shiftLines = updated.card.voteSnapshots.map((snap) => {
         const heroName =
           snap.heroId === updated.card.heroA?.id
             ? updated.card.heroA?.name
             : updated.card.heroB?.name;
-        return `• ${escapeHtml(heroName ?? snap.heroId)} — ${escapeHtml(snap.skill.title)} (${snap.stat === "primary" ? "I" : "II"}): <b>+${snap.appliedBonus}</b> (W=${snap.totalWeight})`;
+        const bonusNote =
+          snap.appliedBonus > 0
+            ? `<b>+${snap.appliedBonus}% ко всем ударам и щитам</b>`
+            : `без бонуса (0%)`;
+        return `• ${escapeHtml(heroName ?? snap.heroId)}: ${bonusNote} (голосов: ${snap.totalWeight})`;
       });
 
       const confirmText = [
-        `✅ <b>Бюллетень секунданта записан!</b>`,
+        `✅ <b>Голос трибун записан!</b>`,
         ``,
-        `Диспут: <b>${escapeHtml(updated.card.heroA?.name ?? "")} vs ${escapeHtml(updated.card.heroB?.name ?? "")}</b> (${updated.card.dispute.scheduledDate})`,
-        `Поддержан герой: <b>${escapeHtml(targetHero.name)}</b>`,
-        `Навык: <b>${escapeHtml(chosenSkill?.title ?? session.skillId)}</b>`,
-        `Характеристика: <b>${statTitle}</b>`,
-        `Всего голосов в матче: <b>${updated.card.liveBallotsCount}</b>`,
+        `Схватка: <b>${escapeHtml(updated.card.heroA?.name ?? "")} vs ${escapeHtml(updated.card.heroB?.name ?? "")}</b> (${updated.card.dispute.scheduledDate})`,
+        `Вы болеете за: <b>${escapeHtml(targetHero.name)}</b>`,
+        `Всего голосов в схватке: <b>${updated.card.liveBallotsCount}</b>`,
         ...(shiftLines.length > 0
-          ? [``, `<b>Текущий сдвиг характеристик толпой:</b>`, ...shiftLines]
+          ? [``, `<b>Поддержка зала сейчас:</b>`, ...shiftLines]
           : [])
       ].join("\n");
 
@@ -724,14 +543,14 @@ async function handleCallbackQuery(
         text: confirmText,
         replyMarkup: {
           inline_keyboard: [
-            [{ text: "🔄 Изменить выбор в этом матче", callback_data: "v:back:hero" }],
-            [{ text: "🗳 К другим открытым матчам", callback_data: "v:list" }]
+            [{ text: "🔄 Передумать в этой схватке", callback_data: "v:back:hero" }],
+            [{ text: "🗳 К другим открытым схваткам", callback_data: "v:list" }]
           ]
         }
       });
       await api.answerCallbackQuery({
         callbackQueryId: query.id,
-        text: "Бюллетень учтён!"
+        text: "Голос учтён!"
       });
       return;
     }

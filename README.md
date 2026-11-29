@@ -77,7 +77,7 @@ Features available in direct chat and via persistent menu buttons:
 - **Billboard (`/today`)** — today's announced disputes (open dominants and appeals) and upcoming scheduled pairs open for voting.
 - **Heroes (`/heroes` or `/hero <name>`)** — paginated catalog of all 50 heroes with full cards (origin, epithet, Elo, record, five dominants, and five appeals).
 - **Ratings (`/ratings`)** — top Elo leaderboard and ledger verification status.
-- **Vote (`/vote`)** — step-by-step crowd ballot (`dispute → hero → skill → primary/secondary stat`) written directly via `castDisputeBallot` for the linked Telegram account (`upsertOAuthUser`).
+- **Vote (`/vote`)** — one-click crowd cheer (`dispute → hero`) written directly via `castDisputeBallot` for the linked Telegram account (`upsertOAuthUser`). The leading hero receives a `+2%..+6%` crowd boost to all strikes and shields.
 - **Notifications (`/notify`)** — toggle personal notifications on or off. Every minute the bot runs `syncPortalTimeline` and broadcasts newly completed battle results and newly announced battles to `TELEGRAM_CHANNEL_ID` and subscribed users, recording sent items in `telegram_outbound` to prevent duplicates.
 
 ## Pages
@@ -98,10 +98,15 @@ Locale is chosen from the `ht-locale` cookie, then `Accept-Language`, then Russi
 
 ## How a cup works
 
-Sixteen heroes. Each has five dominants and five appeals. A skill belongs to one of six domains and carries two stats in the range 30–90:
+Sixteen fairy-tale, mythic, and storybook heroes per cup (drawn from a 50-hero public-domain pool). Each hero has five strikes (`dominant`) and five shields (`appeal`). A skill belongs to one of six suits (`domain`) and carries two stats in the range 30–90:
 
-- Dominant: sharpness (primary) and depth (secondary)
-- Appeal: firmness (primary) and resourcefulness (secondary)
+- Strike (`dominant`): power (primary) and guile (secondary)
+- Shield (`appeal`): toughness (primary) and agility (secondary)
+- Crowd boost: spectators vote for one of the two heroes before the match day. A tie or zero votes gives `1.0×` to both; the hero with strictly more votes gets `+2%..+6%` (`1.02×..1.06×`) applied to all of their strikes and shields.
+
+## Public domain & legal policy
+
+All 50 characters, origins, and skill descriptions are original works based strictly on folklore, ancient myth, and classic literature in the public domain worldwide. No studio adaptations, copyrighted screen visuals, or third-party trademarks are used; hero emblems are custom geometric SVGs (`src/domain/emblems.ts`).
 
 Domains form a ring. Each domain beats the next and loses to the previous:
 

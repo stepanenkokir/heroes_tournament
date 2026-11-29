@@ -264,9 +264,8 @@ export function CabinetClient({ cabinet, openDisputes }: CabinetClientProps) {
                   </p>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-                    {allBallots.slice(0, 8).map(({ ballot, dispute, hero, skill, won }) => {
+                    {allBallots.slice(0, 8).map(({ ballot, dispute, hero, won }) => {
                       const locHero = localizeHero(hero, locale);
-                      const locSkill = localizeSkill(skill, locale);
                       return (
                         <div
                           key={ballot.id}
@@ -285,9 +284,8 @@ export function CabinetClient({ cabinet, openDisputes }: CabinetClientProps) {
                               href={`/disputes/${encodeURIComponent(ballot.disputeId)}`}
                               style={{ fontWeight: 700 }}
                             >
-                              {locHero.name}
-                            </Link>{" "}
-                            · {locSkill.title} ({ballot.stat})
+                              📣 {locHero.name}
+                            </Link>
                           </div>
                           <span className="tabular-nums" style={{ fontWeight: 700 }}>
                             {dispute.status === "completed"

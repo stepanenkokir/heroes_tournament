@@ -2,7 +2,6 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getGlobalDbBundle } from "@/db/client";
 import { castDisputeBallot } from "@/db/engine";
-import type { SkillStatKind } from "@/domain";
 import { USER_COOKIE, verifyUserSession } from "@/auth-cookie";
 
 export async function POST(request: Request) {
@@ -19,18 +18,14 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
     disputeId?: string;
     heroId?: string;
-    skillId?: string;
-    stat?: SkillStatKind;
   };
 
-  if (!body.disputeId || !body.heroId || !body.skillId) {
+  if (!body.disputeId || !body.heroId) {
     return NextResponse.json(
-      { ok: false, error: "Не указан диспут, герой или навык" },
+      { ok: false, error: "Не указана схватка или герой" },
       { status: 400 }
     );
   }
-
-  const stat: SkillStatKind = body.stat === "secondary" ? "secondary" : "primary";
 
   try {
     const bundle = getGlobalDbBundle();
@@ -38,8 +33,6 @@ export async function POST(request: Request) {
       disputeId: body.disputeId,
       userId,
       heroId: body.heroId,
-      skillId: body.skillId,
-      stat,
       weight: 1
     });
     return NextResponse.json({ ok: true, ballot });

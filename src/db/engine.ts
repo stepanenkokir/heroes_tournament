@@ -389,8 +389,6 @@ export function castDisputeBallot(
     disputeId: string;
     userId: string;
     heroId: string;
-    skillId: string;
-    stat: SkillStatKind;
     weight?: VoteWeight;
     nowIso?: string;
   }
@@ -422,12 +420,6 @@ export function castDisputeBallot(
     throw new Error("Selected hero is not part of this dispute");
   }
 
-  const heroDef = HERO_BY_ID.get(input.heroId);
-  const allHeroSkills = heroDef ? [...heroDef.dominants, ...heroDef.appeals] : [];
-  if (!allHeroSkills.some((s) => s.id === input.skillId)) {
-    throw new Error("Selected skill does not belong to the chosen hero");
-  }
-
   const ballotId = `${input.disputeId}:vote:${input.userId}`;
   const existing = db
     .select()
@@ -439,8 +431,6 @@ export function castDisputeBallot(
     db.update(disputeVotesTable)
       .set({
         heroId: input.heroId,
-        skillId: input.skillId,
-        stat: input.stat,
         weight,
         updatedAt: nowIso
       })
@@ -453,8 +443,6 @@ export function castDisputeBallot(
         disputeId: input.disputeId,
         userId: input.userId,
         heroId: input.heroId,
-        skillId: input.skillId,
-        stat: input.stat,
         weight,
         reputationAwarded: false,
         createdAt: nowIso,
@@ -493,8 +481,7 @@ export function freezeDisputeVoteSnapshot(
 
   if (existing.length > 0) {
     return existing.map((row) => ({
-      skillId: row.skillId,
-      stat: row.stat as SkillStatKind,
+      heroId: row.heroId,
       appliedBonus: row.appliedBonus
     }));
   }
@@ -513,8 +500,6 @@ export function freezeDisputeVoteSnapshot(
     ballots.map((b) => ({
       userId: b.userId,
       heroId: b.heroId,
-      skillId: b.skillId,
-      stat: b.stat as SkillStatKind,
       weight: (b.weight === 2 ? 2 : 1) as VoteWeight
     }))
   );
@@ -522,11 +507,9 @@ export function freezeDisputeVoteSnapshot(
   for (const adj of computed.adjustments) {
     db.insert(disputeVoteSnapshotsTable)
       .values({
-        id: `${disputeId}:snap:${adj.skillId}:${adj.stat}`,
+        id: `${disputeId}:snap:${adj.heroId}`,
         disputeId,
         heroId: adj.heroId,
-        skillId: adj.skillId,
-        stat: adj.stat,
         totalWeight: adj.totalWeight,
         share: adj.share,
         rawBonus: adj.rawBonus,
@@ -537,8 +520,7 @@ export function freezeDisputeVoteSnapshot(
   }
 
   return computed.adjustments.map((adj) => ({
-    skillId: adj.skillId,
-    stat: adj.stat,
+    heroId: adj.heroId,
     appliedBonus: adj.appliedBonus
   }));
 }
@@ -907,6 +889,7 @@ function recordDisputeCommentaries(
 
     const built = buildProtocolCommentary({
       locale,
+      seed: disputeId,
       heroAName: locA.name,
       heroBName: locB.name,
       acclaimA: sim.acclaimA,
@@ -1191,8 +1174,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-1",
       slug: "cup-1-winter-cathedral",
-      title: "I Кубок: Зимний Собор Идей",
-      subtitle: "Открытый жребий: шестнадцать героев из пула пятидесяти в дебютном созыве",
+      title: "I Кубок: Зимний Разгон",
+      subtitle: "Все 50 героев в одной корзине: первые шестнадцать смельчаков выходят на арену",
       editionNumber: 1,
       fieldKind: "open",
       themeId: null,
@@ -1202,8 +1185,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-2",
       slug: "cup-2-ancient-epic-circle",
-      title: "II Кубок: Круг Мифа и Былины",
-      subtitle: "Тематический созыв: Эллада, Север, славянский эпос и рыцари Круглого стола",
+      title: "II Кубок: Богатыри, Боги и Рыцари",
+      subtitle: "Тематический сбор: древние мифы, русские сказки, былины и Круглый стол",
       editionNumber: 2,
       fieldKind: "theme",
       themeId: "myth_bylina",
@@ -1213,8 +1196,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-3",
       slug: "cup-3-seven-winds-compass",
-      title: "III Кубок: Роза Дороги и Моря",
-      subtitle: "Тематический созыв: мореходы, странники и искатели дальних берегов",
+      title: "III Кубок: Компас Семи Морей",
+      subtitle: "Тематический сбор: капитаны, путешественники и любители дальних дорог",
       editionNumber: 3,
       fieldKind: "theme",
       themeId: "road_sea",
@@ -1224,8 +1207,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-4",
       slug: "cup-4-spring-amphora",
-      title: "IV Кубок: Весенняя Амфора Риторики",
-      subtitle: "Открытый жребий с посевом корзин по накопленному рейтингу Эло",
+      title: "IV Кубок: Весенний Переполох",
+      subtitle: "Открытый турнир: посев по корзинам после первых трёх кубков",
       editionNumber: 4,
       fieldKind: "open",
       themeId: null,
@@ -1235,8 +1218,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-5",
       slug: "cup-5-carnival-of-riddles",
-      title: "V Кубок: Карнавал Плутов и Загадок",
-      subtitle: "Тематический созыв: мастера инверсии, притчи и неожиданного хода",
+      title: "V Кубок: Ярмарка Хитрецов и Загадок",
+      subtitle: "Тематический сбор: мастера шуток, ловушек и весёлых выкрутасов",
       editionNumber: 5,
       fieldKind: "theme",
       themeId: "tricksters",
@@ -1246,8 +1229,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-6",
       slug: "cup-6-chamber-of-direct-proof",
-      title: "VI Кубок: Палата Прямого Довода",
-      subtitle: "Тематический созыв: диспутанты строгого разума, слова и чести",
+      title: "VI Кубок: Спор Без Уловок",
+      subtitle: "Тематический сбор: герои прямого слова, ума и чести без задней мысли",
       editionNumber: 6,
       fieldKind: "theme",
       themeId: "direct_argument",
@@ -1257,8 +1240,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-7",
       slug: "cup-7-summer-solstice-convocation",
-      title: "VII Кубок: Созыв Солнцеворота",
-      subtitle: "Открытый жребий всех корпусов и мотивов в середине сезона",
+      title: "VII Кубок: Летний Турнир Чемпионов",
+      subtitle: "Большой открытый сбор всех сказок и приключений в середине сезона",
       editionNumber: 7,
       fieldKind: "open",
       themeId: null,
@@ -1268,8 +1251,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-8",
       slug: "cup-8-northern-and-bylina-shield",
-      title: "VIII Кубок: Щит Саг и Былин",
-      subtitle: "Второй тематический созыв мифологических, северных и былинных героев",
+      title: "VIII Кубок: Щит Сказок и Былин",
+      subtitle: "Второй большой сбор богатырей, сказочных героев и северных богов",
       editionNumber: 8,
       fieldKind: "theme",
       themeId: "myth_bylina",
@@ -1279,8 +1262,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-9",
       slug: "cup-9-autumn-meridian",
-      title: "IX Кубок: Осенний Меридиан Мореходов",
-      subtitle: "Тематический созыв дороги и моря: дальние маршруты и проверенные кормчие",
+      title: "IX Кубок: Осенняя Карта Сокровищ",
+      subtitle: "Тематический сбор дороги и моря: острова, пещеры и попутный ветер",
       editionNumber: 9,
       fieldKind: "theme",
       themeId: "road_sea",
@@ -1290,8 +1273,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-10",
       slug: "cup-10-lantern-of-paradoxes",
-      title: "X Кубок: Фонарь Парадоксов",
-      subtitle: "Тематический созыв плутов и рассказчиков перед большим открытым турниром",
+      title: "X Кубок: Фонарь Сказочников и Плутов",
+      subtitle: "Тематический сбор самых находчивых рассказчиков перед главным кубком",
       editionNumber: 10,
       fieldKind: "theme",
       themeId: "tricksters",
@@ -1301,8 +1284,8 @@ export function buildDefaultTournamentSpecs(todayIso: string): TournamentEdition
     {
       id: "cup-11",
       slug: "cup-11-current-grand-dispute",
-      title: "XI Кубок: Большой Диспут Наследия",
-      subtitle: "Текущий открытый турнир: ежедневные анонсы, голосование за статы и борьба в группах",
+      title: "XI Кубок: Большая Схватка Сказок",
+      subtitle: "Текущий открытый турнир: удары и щиты дня, поддержка зала и битва в группах",
       editionNumber: 11,
       fieldKind: "open",
       themeId: null,

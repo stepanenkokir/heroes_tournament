@@ -71,8 +71,7 @@ export interface HeroDefinition {
 }
 
 export interface SkillStatModifier {
-  skillId: string;
-  stat: SkillStatKind;
+  heroId: string;
   appliedBonus: number;
 }
 

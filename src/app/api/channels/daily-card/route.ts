@@ -51,7 +51,7 @@ export async function GET(request: Request) {
     ${escapeXml(tournament.title)} · ${escapeXml(dispute.scheduledDate)}
   </text>
   <text x="540" y="175" text-anchor="middle" font-family="Georgia, serif" font-size="44" fill="#231c14" font-weight="bold">
-    АФИША ДИСПУТА · ТУРНИР ГЕРОЕВ
+    АФИША СХВАТКИ · ТУРНИР ГЕРОЕВ
   </text>
 
   <g transform="translate(130, 280)">
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
   </g>
 
   <text x="540" y="830" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#231c14">
-    ${dispute.status === "completed" ? `Счёт признания: ${dispute.acclaimA} : ${dispute.acclaimB}` : "Голосование секундантов до 12:00 Europe/Moscow"}
+    ${dispute.status === "completed" ? `Счёт славы: ${dispute.acclaimA} : ${dispute.acclaimB}` : "Зал голосует за героя до 12:00 Europe/Moscow"}
   </text>
   <text x="540" y="920" text-anchor="middle" font-family="monospace" font-size="22" fill="#7a6852">
     /disputes/${escapeXml(dispute.id)}

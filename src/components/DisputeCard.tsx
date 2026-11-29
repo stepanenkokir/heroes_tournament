@@ -168,7 +168,15 @@ export function DisputeCard({
           {messages.voting.crowdShifted}:{" "}
           {card.voteSnapshots
             .filter((s) => s.appliedBonus > 0)
-            .map((s) => `${localizeSkill(s.skill, locale).title} +${s.appliedBonus}`)
+            .map((s) => {
+              const name =
+                s.heroId === heroA?.id
+                  ? heroA.name
+                  : s.heroId === heroB?.id
+                    ? heroB.name
+                    : s.heroId;
+              return `${name} · +${s.appliedBonus}%`;
+            })
             .join(", ")}
         </div>
       ) : null}

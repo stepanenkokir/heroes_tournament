@@ -18,9 +18,9 @@ const STANDING_SHORT = {
     wins: "W",
     draws: "D",
     losses: "L",
-    acclaim: "Acc.",
+    acclaim: "Glory",
     diff: "±",
-    retention: "Ret.",
+    retention: "Grit",
     points: "Pts"
   },
   es: {
@@ -29,9 +29,9 @@ const STANDING_SHORT = {
     wins: "G",
     draws: "E",
     losses: "P",
-    acclaim: "Rec.",
+    acclaim: "Glo.",
     diff: "±",
-    retention: "Ret.",
+    retention: "Ag.",
     points: "Pts"
   },
   ru: {
@@ -40,9 +40,9 @@ const STANDING_SHORT = {
     wins: "В",
     draws: "Н",
     losses: "П",
-    acclaim: "Призн.",
+    acclaim: "Слава",
     diff: "±",
-    retention: "Удерж.",
+    retention: "Стойк.",
     points: "Очки"
   }
 } as const;

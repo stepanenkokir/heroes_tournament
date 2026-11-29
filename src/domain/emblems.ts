@@ -254,5 +254,85 @@ export const EMBLEM_DESCRIPTORS: Record<string, EmblemDescriptor> = {
     key: "sealed-letter",
     svgPath: "M10 14 L38 14 L38 34 L10 34 Z M10 14 L24 26 L38 14",
     secondaryPath: "M24 24 A3 3 0 1 0 24 30 A3 3 0 1 0 24 24 Z"
+  },
+  bun: {
+    key: "bun",
+    svgPath: "M24 8 A14 14 0 1 0 24 36 A14 14 0 1 0 24 8 Z M18 20 A1.5 1.5 0 1 0 21 20 M27 20 A1.5 1.5 0 1 0 30 20 M18 26 Q24 31 30 26",
+    secondaryPath: "M6 40 Q18 36 30 40 T42 38"
+  },
+  "pike-stove": {
+    key: "pike-stove",
+    svgPath: "M8 24 C16 14 30 14 38 24 L42 18 L40 24 L42 30 L38 24 C30 34 16 34 8 24 Z",
+    secondaryPath: "M14 22 A1.5 1.5 0 1 0 17 22 M22 18 C20 22 20 26 22 30"
+  },
+  "frog-crown": {
+    key: "frog-crown",
+    svgPath: "M10 28 L14 16 L20 23 L24 12 L28 23 L34 16 L38 28 Z M8 34 L40 34",
+    secondaryPath: "M34 34 L42 26 M38 26 L42 26 L42 30"
+  },
+  "needle-egg": {
+    key: "needle-egg",
+    svgPath: "M24 8 C32 8 36 20 36 28 C36 36 30 40 24 40 C18 40 12 36 12 28 C12 20 16 8 24 8 Z",
+    secondaryPath: "M24 14 L24 34 M22 18 L26 18"
+  },
+  "wolf-paw": {
+    key: "wolf-paw",
+    svgPath: "M18 28 C18 22 30 22 30 28 C32 34 28 38 24 38 C20 38 16 34 18 28 Z M14 20 A2.5 2.5 0 1 0 19 20 M21 15 A2.5 2.5 0 1 0 26 15 M29 20 A2.5 2.5 0 1 0 34 20",
+    secondaryPath: "M12 42 L36 42"
+  },
+  snowflake: {
+    key: "snowflake",
+    svgPath: "M24 6 L24 42 M6 24 L42 24 M11 11 L37 37 M37 11 L11 37",
+    secondaryPath: "M20 10 L24 14 L28 10 M20 38 L24 34 L28 38"
+  },
+  "cavalier-boot": {
+    key: "cavalier-boot",
+    svgPath: "M16 10 L28 10 L26 28 L38 32 C40 36 36 38 28 38 L14 38 L14 28 Z",
+    secondaryPath: "M10 34 L14 34 M12 10 L30 14"
+  },
+  "wooden-cap": {
+    key: "wooden-cap",
+    svgPath: "M12 28 L22 10 L32 28 Z M10 28 L34 28",
+    secondaryPath: "M28 32 L42 32 M18 36 Q24 40 30 36"
+  },
+  "wicker-basket": {
+    key: "wicker-basket",
+    svgPath: "M10 22 L38 22 L34 38 L14 38 Z M16 22 C16 10 32 10 32 22",
+    secondaryPath: "M14 28 L34 28 M16 33 L32 33"
+  },
+  "golden-braid": {
+    key: "golden-braid",
+    svgPath: "M16 8 L32 8 L32 22 L16 22 Z M24 22 C18 26 30 30 22 36 C18 39 26 42 28 42",
+    secondaryPath: "M20 12 A4 4 0 1 1 28 12 L28 22 L20 22 Z"
+  },
+  gingerbread: {
+    key: "gingerbread",
+    svgPath: "M8 24 L24 10 L40 24 M12 22 L12 38 L36 38 L36 22",
+    secondaryPath: "M21 38 L21 28 L27 28 L27 38 M16 18 Q24 24 32 18"
+  },
+  beanstalk: {
+    key: "beanstalk",
+    svgPath: "M24 42 C18 34 30 26 22 18 C18 12 28 8 24 6",
+    secondaryPath: "M22 30 C14 28 14 22 22 24 M25 20 C33 18 33 12 25 14"
+  },
+  "jungle-claw": {
+    key: "jungle-claw",
+    svgPath: "M12 12 C18 22 18 30 14 38 M22 10 C28 20 28 30 24 40 M32 12 C38 22 38 30 34 38",
+    secondaryPath: "M8 28 Q24 22 40 28"
+  },
+  "paint-brush": {
+    key: "paint-brush",
+    svgPath: "M14 10 L34 10 L32 22 L16 22 Z M22 22 L22 38 L26 38 L26 22",
+    secondaryPath: "M14 16 L34 16 M18 10 L18 16 M24 10 L24 16 M30 10 L30 16"
+  },
+  "treasure-map": {
+    key: "treasure-map",
+    svgPath: "M10 12 L20 16 L28 12 L38 16 L38 36 L28 32 L20 36 L10 32 Z",
+    secondaryPath: "M20 20 L28 28 M28 20 L20 28"
+  },
+  "snow-rose": {
+    key: "snow-rose",
+    svgPath: "M24 12 C16 12 14 22 24 26 C34 22 32 12 24 12 Z M24 26 L24 40",
+    secondaryPath: "M18 18 C22 14 26 14 30 18 M16 32 L24 30 L32 34"
   }
 };

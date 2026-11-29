@@ -165,8 +165,6 @@ export const disputeVotesTable = sqliteTable("dispute_votes", {
   disputeId: text("dispute_id").notNull(),
   userId: text("user_id").notNull(),
   heroId: text("hero_id").notNull(),
-  skillId: text("skill_id").notNull(),
-  stat: text("stat").notNull(), // "primary" | "secondary"
   weight: integer("weight").notNull(), // 1 | 2
   reputationAwarded: integer("reputation_awarded", { mode: "boolean" }).notNull(),
   createdAt: text("created_at").notNull(),
@@ -177,8 +175,6 @@ export const disputeVoteSnapshotsTable = sqliteTable("dispute_vote_snapshots", {
   id: text("id").primaryKey(),
   disputeId: text("dispute_id").notNull(),
   heroId: text("hero_id").notNull(),
-  skillId: text("skill_id").notNull(),
-  stat: text("stat").notNull(), // "primary" | "secondary"
   totalWeight: integer("total_weight").notNull(),
   share: real("share").notNull(),
   rawBonus: real("raw_bonus").notNull(),
