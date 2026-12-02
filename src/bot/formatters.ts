@@ -9,7 +9,11 @@ import type {
 } from "../db/queries";
 import { localizeSourceLabel, stageLabel } from "../i18n/present";
 import { ru } from "../i18n/ru";
-import type { InlineKeyboardMarkup, ReplyKeyboardMarkup } from "./telegram-api";
+import type {
+  InlineKeyboardButton,
+  InlineKeyboardMarkup,
+  ReplyKeyboardMarkup
+} from "./telegram-api";
 
 export const MENU_BUTTONS = {
   tables: "🏆 Таблицы",
@@ -191,65 +195,126 @@ function formatResolutionBadge(dispute: DisputeCardView["dispute"]): string {
   return "";
 }
 
-export function formatBillboard(data: {
-  todayIso: string | null;
-  activeTournament: { title: string } | null;
-  todayDisputes: DisputeCardView[];
-  upcomingVotingDisputes: DisputeCardView[];
-}): { text: string; replyMarkup: InlineKeyboardMarkup } {
+export interface BillboardLinkOptions {
+  linkMode?: "callback" | "url";
+  botUsername?: string | null;
+  siteUrl?: string | null;
+}
+
+function disputePairLabel(card: DisputeCardView): { stage: string; nameA: string; nameB: string } {
+  return {
+    stage: stageLabel(card.dispute.stage, card.dispute.groupCode, ru),
+    nameA: card.heroA?.name ?? "Сторона A",
+    nameB: card.heroB?.name ?? "Сторона B"
+  };
+}
+
+function clipButtonLabel(value: string): string {
+  return value.length > 60 ? `${value.slice(0, 57)}…` : value;
+}
+
+export function encodeDisputeStartPayload(disputeId: string): string {
+  return `d${Buffer.from(disputeId, "utf8").toString("base64url")}`;
+}
+
+export function decodeDisputeStartPayload(payload: string): string | null {
+  if (!payload.startsWith("d") || payload.length < 2) {
+    return null;
+  }
+  const id = Buffer.from(payload.slice(1), "base64url").toString("utf8");
+  if (!id.startsWith("cup-") || !id.includes(":")) {
+    return null;
+  }
+  return id;
+}
+
+export function buildDisputeDetailKeyboard(params: {
+  disputeId: string;
+  mode: "callback" | "url";
+  botUsername?: string | null;
+  siteUrl?: string | null;
+}): InlineKeyboardMarkup {
+  const row: InlineKeyboardButton[] = [];
+  if (params.mode === "callback") {
+    row.push({ text: "Подробности", callback_data: `x:${params.disputeId}` });
+  } else if (params.botUsername) {
+    const start = encodeDisputeStartPayload(params.disputeId);
+    row.push({
+      text: "Подробности",
+      url: `https://t.me/${params.botUsername}?start=${start}`
+    });
+  }
+
+  const site = params.siteUrl?.trim().replace(/\/$/, "");
+  if (site) {
+    row.push({
+      text: "На сайте",
+      url: `${site}/disputes/${encodeURIComponent(params.disputeId)}`
+    });
+  }
+
+  return { inline_keyboard: row.length > 0 ? [row] : [] };
+}
+
+export function formatBillboard(
+  data: {
+    todayIso: string | null;
+    activeTournament: { title: string } | null;
+    todayDisputes: DisputeCardView[];
+    upcomingVotingDisputes: DisputeCardView[];
+  },
+  options?: BillboardLinkOptions
+): { text: string; replyMarkup: InlineKeyboardMarkup } {
+  const linkMode = options?.linkMode ?? "callback";
   const lines: string[] = [
-    `<b>Афиша турнира · ${escapeHtml(data.activeTournament?.title ?? "Текущий кубок")}</b>`,
-    data.todayIso ? `Дата арены: <b>${escapeHtml(data.todayIso)}</b> (Europe/Moscow)` : "",
-    ``
+    `<b>Афиша · ${escapeHtml(data.activeTournament?.title ?? "Текущий кубок")}</b>`,
+    data.todayIso ? `<b>${escapeHtml(data.todayIso)}</b>` : ""
   ].filter(Boolean);
 
+  const rows: InlineKeyboardMarkup["inline_keyboard"] = [];
+
   if (data.todayDisputes.length > 0) {
-    lines.push(`<b>📣 Сегодняшние битвы (навыки открыты):</b>`);
+    lines.push(``, `<b>Сегодня:</b>`);
     for (const card of data.todayDisputes) {
-      const stage = stageLabel(card.dispute.stage, card.dispute.groupCode, ru);
-      const nameA = escapeHtml(card.heroA?.name ?? "Сторона A");
-      const nameB = escapeHtml(card.heroB?.name ?? "Сторона B");
-      lines.push(`\n<b>${escapeHtml(stage)}: ${nameA} vs ${nameB}</b>`);
-      for (const pair of card.announcedA.filter((p) => !p.isSealed)) {
-        lines.push(
-          `  A${pair.slotIndex + 1}: ⚔️ ${escapeHtml(pair.dominant.title)} (${domainTitleRu(pair.dominant.domain)}) / 🛡 ${escapeHtml(pair.appeal.title)} (${domainTitleRu(pair.appeal.domain)})`
-        );
-      }
-      for (const pair of card.announcedB.filter((p) => !p.isSealed)) {
-        lines.push(
-          `  B${pair.slotIndex + 1}: ⚔️ ${escapeHtml(pair.dominant.title)} (${domainTitleRu(pair.dominant.domain)}) / 🛡 ${escapeHtml(pair.appeal.title)} (${domainTitleRu(pair.appeal.domain)})`
-        );
+      const { stage, nameA, nameB } = disputePairLabel(card);
+      lines.push(`• ${escapeHtml(stage)}: <b>${escapeHtml(nameA)} — ${escapeHtml(nameB)}</b>`);
+      const keyboard = buildDisputeDetailKeyboard({
+        disputeId: card.dispute.id,
+        mode: linkMode,
+        botUsername: options?.botUsername,
+        siteUrl: options?.siteUrl
+      });
+      const button = keyboard.inline_keyboard[0]?.[0];
+      if (button) {
+        rows.push([{ ...button, text: clipButtonLabel(`${nameA} — ${nameB}`) }]);
       }
     }
   } else {
-    lines.push(`Сегодня нет открытых анонсов.`);
+    lines.push(``, `Сегодня нет открытых анонсов.`);
   }
 
-  lines.push(``);
   if (data.upcomingVotingDisputes.length > 0) {
-    lines.push(`<b>🗳 За кого кричит зал (следующие схватки):</b>`);
+    lines.push(``, `<b>Голосование:</b>`);
     for (const card of data.upcomingVotingDisputes) {
-      const stage = stageLabel(card.dispute.stage, card.dispute.groupCode, ru);
-      const nameA = escapeHtml(card.heroA?.name ?? "Угол A");
-      const nameB = escapeHtml(card.heroB?.name ?? "Угол B");
+      const { stage, nameA, nameB } = disputePairLabel(card);
       lines.push(
-        `• ${card.dispute.scheduledDate} · ${escapeHtml(stage)}: <b>${nameA} — ${nameB}</b> (голосов: ${card.liveBallotsCount})`
+        `• ${card.dispute.scheduledDate} · ${escapeHtml(stage)}: <b>${escapeHtml(nameA)} — ${escapeHtml(nameB)}</b>`
       );
     }
   } else {
-    lines.push(`Нет открытых пар для голосования.`);
+    lines.push(``, `Нет открытых пар для голосования.`);
+  }
+
+  if (linkMode === "callback") {
+    rows.push([
+      { text: "🗳 Болеть за героя", callback_data: "v:list" },
+      { text: "🏆 Таблицы", callback_data: "g:A" }
+    ]);
   }
 
   return {
     text: lines.join("\n"),
-    replyMarkup: {
-      inline_keyboard: [
-        [
-          { text: "🗳 Болеть за героя", callback_data: "v:list" },
-          { text: "🏆 Таблицы кубка", callback_data: "g:A" }
-        ]
-      ]
-    }
+    replyMarkup: { inline_keyboard: rows }
   };
 }
 
@@ -474,4 +539,50 @@ export function formatDisputeAnnounceNotification(card: DisputeCardView): string
 
   lines.push(``, `<i>Расчёт четырёх обменов и итог — при смене суток (Europe/Moscow).</i>`);
   return lines.join("\n");
+}
+
+export function formatDisputeResultTeaser(card: DisputeCardView): string {
+  const { dispute } = card;
+  const { stage, nameA, nameB } = disputePairLabel(card);
+  const safeA = escapeHtml(nameA);
+  const safeB = escapeHtml(nameB);
+  const winnerLine =
+    dispute.winnerSide === "A"
+      ? `Победитель: <b>${safeA}</b>`
+      : dispute.winnerSide === "B"
+        ? `Победитель: <b>${safeB}</b>`
+        : `Исход: <b>ничья</b>`;
+
+  return [
+    `⚔️ <b>Итог · ${escapeHtml(stage)}</b>`,
+    `<b>${safeA}</b>  ${dispute.acclaimA ?? 0} : ${dispute.acclaimB ?? 0}  <b>${safeB}</b>`,
+    winnerLine
+  ].join("\n");
+}
+
+export function formatDisputeAnnounceTeaser(card: DisputeCardView): string {
+  const { stage, nameA, nameB } = disputePairLabel(card);
+  return [
+    `📣 <b>Сегодня · ${escapeHtml(stage)}</b>`,
+    `<b>${escapeHtml(nameA)}</b> — <b>${escapeHtml(nameB)}</b>`,
+    `Приёмы открыты`
+  ].join("\n");
+}
+
+export function formatOpenedDispute(protocol: {
+  card: DisputeCardView;
+  eloA: RatingEventRow | null;
+  eloB: RatingEventRow | null;
+  commentaries: CommentaryRow[];
+}): string {
+  if (protocol.card.dispute.status === "completed") {
+    const commentaryRu = protocol.commentaries.find((row) => row.locale === "ru") ?? null;
+    return formatDisputeResultNotification({
+      card: protocol.card,
+      eloA: protocol.eloA,
+      eloB: protocol.eloB,
+      commentaryRu
+    });
+  }
+  return formatDisputeAnnounceNotification(protocol.card);
 }

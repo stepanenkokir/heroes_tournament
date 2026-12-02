@@ -66,3 +66,11 @@ export function formatShortRussianDate(isoDate: string): string {
   const monthName = MONTHS_RU[(m - 1) % 12] ?? "";
   return `${d} ${monthName}`;
 }
+
+/**
+ * Europe/Moscow is UTC+3 year-round. Builds the UTC instant of a civil clock time.
+ */
+export function moscowCivilToUtcMs(isoDate: string, hour: number, minute = 0): number {
+  const [y, m, d] = isoDate.split("-").map(Number) as [number, number, number];
+  return Date.UTC(y, m - 1, d, hour - 3, minute, 0, 0);
+}

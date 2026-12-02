@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { createDbBundle } from "../db/client";
-import { addDaysIso } from "../db/dates";
-import { seedFullPortalDatabase, syncPortalTimeline } from "../db/engine";
+import { addDaysIso, moscowCivilToUtcMs } from "../db/dates";
+import { seedFullPortalDatabase } from "../db/engine";
 import {
   disputeVotesTable,
+  disputesTable,
   telegramOutboundTable,
   telegramSubscribersTable
 } from "../db/schema";
-import { MENU_BUTTONS } from "./formatters";
+import { encodeDisputeStartPayload, MENU_BUTTONS } from "./formatters";
 import { handleTelegramUpdate } from "./handlers";
-import { syncAndBroadcastDisputes } from "./notifier";
+import { CATCH_UP_GAP_MS, syncAndBroadcastDisputes } from "./notifier";
 import type {
   InlineKeyboardMarkup,
   ReplyMarkup,
@@ -208,15 +209,145 @@ describe("Telegram bot handlers, voting and notifications", () => {
     const outboundAfterInit = bundle.db.select().from(telegramOutboundTable).all();
     expect(outboundAfterInit.length).toBeGreaterThan(10);
 
-    // 6. Advancing timeline by 1 day completes 4 group disputes and announces 4 next disputes
     const nextDay = addDaysIso(baseDate, 1);
-    const secondSync = await syncAndBroadcastDisputes(bundle, api, "@heroes_channel", nextDay);
-    expect(secondSync.resultsSent).toBe(4);
-    expect(secondSync.announcesSent).toBe(4);
+    const atHour = (hour: number, extraMs = 0) =>
+      new Date(moscowCivilToUtcMs(nextDay, hour) + extraMs);
+    const broadcastOptions = {
+      botUsername: "heroes_bot",
+      siteUrl: "https://heroes.example"
+    };
 
-    // 7. Re-running does not send duplicates
-    const thirdSync = await syncAndBroadcastDisputes(bundle, api, "@heroes_channel", nextDay);
-    expect(thirdSync.resultsSent).toBe(0);
-    expect(thirdSync.announcesSent).toBe(0);
+    // 6. Before the first slot nothing new is posted
+    const earlySync = await syncAndBroadcastDisputes(
+      bundle,
+      api,
+      "@heroes_channel",
+      nextDay,
+      { ...broadcastOptions, now: atHour(9) }
+    );
+    expect(earlySync.resultsSent).toBe(0);
+    expect(earlySync.announcesSent).toBe(0);
+
+    // 7. 10:00 posts one result and one announcement, not the whole day
+    const slotSync = await syncAndBroadcastDisputes(
+      bundle,
+      api,
+      "@heroes_channel",
+      nextDay,
+      { ...broadcastOptions, now: atHour(10) }
+    );
+    expect(slotSync.resultsSent).toBe(1);
+    expect(slotSync.announcesSent).toBe(1);
+
+    const channelPosts = fakeApi.sentMessages.filter((message) => message.chatId === "@heroes_channel");
+    const teaserPosts = channelPosts.filter(
+      (message) => message.text.includes("Итог ·") || message.text.includes("Сегодня ·")
+    );
+    expect(teaserPosts).toHaveLength(2);
+    for (const post of teaserPosts) {
+      expect(post.text).not.toContain("Открытые приёмы");
+      expect(post.text).not.toContain("Стойкость");
+      expect(post.text).not.toContain("Рейтинг:");
+      const buttons = post.replyMarkup && "inline_keyboard" in post.replyMarkup
+        ? post.replyMarkup.inline_keyboard.flat()
+        : [];
+      expect(buttons.some((button) => button.url?.includes("https://t.me/heroes_bot?start="))).toBe(true);
+      expect(buttons.some((button) => button.url?.includes("https://heroes.example/disputes/"))).toBe(true);
+    }
+
+    const privateTeaser = fakeApi.sentMessages.find(
+      (message) => String(message.chatId) === String(chatId) && message.text.includes("Итог ·")
+    );
+    const detailButton = privateTeaser?.replyMarkup && "inline_keyboard" in privateTeaser.replyMarkup
+      ? privateTeaser.replyMarkup.inline_keyboard.flat().find((button) => button.callback_data?.startsWith("x:"))
+      : undefined;
+    expect(detailButton?.callback_data).toBeTruthy();
+
+    // 8. The same slot is not sent twice
+    const repeatSync = await syncAndBroadcastDisputes(
+      bundle,
+      api,
+      "@heroes_channel",
+      nextDay,
+      { ...broadcastOptions, now: atHour(10, 60_000) }
+    );
+    expect(repeatSync.resultsSent).toBe(0);
+    expect(repeatSync.announcesSent).toBe(0);
+
+    // 9. The next slot opens at 13:00
+    const secondSlot = await syncAndBroadcastDisputes(
+      bundle,
+      api,
+      "@heroes_channel",
+      nextDay,
+      { ...broadcastOptions, now: atHour(13) }
+    );
+    expect(secondSlot.resultsSent).toBe(1);
+    expect(secondSlot.announcesSent).toBe(1);
+
+    // 10. A later overdue slot waits out the catch-up gap
+    const catchUp = await syncAndBroadcastDisputes(
+      bundle,
+      api,
+      "@heroes_channel",
+      nextDay,
+      { ...broadcastOptions, now: atHour(19) }
+    );
+    expect(catchUp.resultsSent).toBe(1);
+    expect(catchUp.announcesSent).toBe(1);
+
+    const stillWaiting = await syncAndBroadcastDisputes(
+      bundle,
+      api,
+      "@heroes_channel",
+      nextDay,
+      { ...broadcastOptions, now: atHour(19, CATCH_UP_GAP_MS - 1_000) }
+    );
+    expect(stillWaiting.resultsSent).toBe(0);
+    expect(stillWaiting.announcesSent).toBe(0);
+
+    const afterGap = await syncAndBroadcastDisputes(
+      bundle,
+      api,
+      "@heroes_channel",
+      nextDay,
+      { ...broadcastOptions, now: atHour(19, CATCH_UP_GAP_MS) }
+    );
+    expect(afterGap.resultsSent).toBe(1);
+    expect(afterGap.announcesSent).toBe(1);
+
+    const announced = bundle.db
+      .select()
+      .from(disputesTable)
+      .all()
+      .find((dispute) => dispute.status === "announced" && dispute.scheduledDate === nextDay);
+    expect(announced).toBeTruthy();
+
+    await handleTelegramUpdate(bundle, api, {
+      update_id: 8,
+      message: {
+        message_id: 13,
+        from: tgUser,
+        chat: { id: chatId, type: "private" },
+        date: 1700000007,
+        text: `/start ${encodeDisputeStartPayload(announced!.id)}`
+      }
+    });
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Открытые приёмы");
+
+    await handleTelegramUpdate(bundle, api, {
+      update_id: 9,
+      callback_query: {
+        id: "cb-detail",
+        from: tgUser,
+        message: {
+          message_id: 20,
+          chat: { id: chatId, type: "private" },
+          date: 1700000008
+        },
+        data: detailButton!.callback_data!
+      }
+    });
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Стойкость");
   });
 });

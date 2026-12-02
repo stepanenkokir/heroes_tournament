@@ -235,7 +235,7 @@ export const telegramSubscribersTable = sqliteTable("telegram_subscribers", {
 
 export const telegramOutboundTable = sqliteTable("telegram_outbound", {
   id: text("id").primaryKey(),
-  kind: text("kind").notNull(), // "result" | "announce"
+  kind: text("kind").notNull(), // "result" | "announce" | "digest" | "pace"
   disputeId: text("dispute_id").notNull(),
   sentAt: text("sent_at").notNull()
 });

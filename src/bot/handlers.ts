@@ -17,10 +17,12 @@ import {
   buildTablesInlineKeyboard,
   domainTitleRu,
   escapeHtml,
+  decodeDisputeStartPayload,
   formatBillboard,
   formatGroupTable,
   formatHeroDetail,
   formatHeroesPage,
+  formatOpenedDispute,
   formatPlayoffBracket,
   formatRatingsLeaderboard,
   formatWelcomeMessage,
@@ -181,6 +183,31 @@ export async function handleTelegramUpdate(
   }
 }
 
+async function sendDisputeDetail(
+  bundle: AppDbBundle,
+  api: TelegramApiClient,
+  chatId: number | string,
+  disputeId: string
+): Promise<void> {
+  const protocol = getDisputeProtocolView(disputeId, bundle);
+  if (!protocol || !protocol.card.heroA || !protocol.card.heroB) {
+    await api.sendMessage({
+      chatId,
+      text: "Схватка не найдена.",
+      replyMarkup: MAIN_REPLY_KEYBOARD
+    });
+    return;
+  }
+
+  await api.sendMessage({
+    chatId,
+    text: formatOpenedDispute(protocol),
+    replyMarkup: {
+      inline_keyboard: [[{ text: "📣 К афише", callback_data: "v:billboard" }]]
+    }
+  });
+}
+
 async function handleIncomingMessage(
   bundle: AppDbBundle,
   api: TelegramApiClient,
@@ -200,12 +227,17 @@ async function handleIncomingMessage(
   const { subscriber, user } = ensureTelegramSubscriber(bundle, chatId, tgUser);
   const text = message.text.trim();
 
-  if (text === "/start" || text.startsWith("/start ") || text === "/help") {
+  if (text === "/help" || text === "/start" || text.startsWith("/start")) {
     await api.sendMessage({
       chatId,
       text: formatWelcomeMessage(subscriber.displayName, subscriber.notifyEnabled),
       replyMarkup: MAIN_REPLY_KEYBOARD
     });
+    const payload = text.match(/^\/start(?:@\w+)?(?:\s+(\S+))?/)?.[1] ?? "";
+    const disputeId = payload ? decodeDisputeStartPayload(payload) : null;
+    if (disputeId) {
+      await sendDisputeDetail(bundle, api, chatId, disputeId);
+    }
     return;
   }
 
@@ -398,6 +430,13 @@ async function handleCallbackQuery(
         text: detail.text,
         replyMarkup: detail.replyMarkup
       });
+      await api.answerCallbackQuery({ callbackQueryId: query.id });
+      return;
+    }
+
+    if (data.startsWith("x:")) {
+      const disputeId = data.slice(2);
+      await sendDisputeDetail(bundle, api, chatId, disputeId);
       await api.answerCallbackQuery({ callbackQueryId: query.id });
       return;
     }

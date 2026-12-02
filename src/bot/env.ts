@@ -4,6 +4,7 @@ import path from "node:path";
 export interface BotEnvConfig {
   botToken: string;
   channelId: string | null;
+  siteUrl: string | null;
   pollTimeoutSec: number;
   syncIntervalMs: number;
 }
@@ -43,9 +44,11 @@ export function loadBotEnv(): BotEnvConfig {
     throw new Error("TELEGRAM_BOT_KEY не задан в .env или переменных окружения");
   }
   const rawChannel = (process.env.TELEGRAM_CHANNEL_ID ?? "").trim();
+  const rawSite = (process.env.PUBLIC_SITE_URL ?? "").trim();
   return {
     botToken,
     channelId: rawChannel.length > 0 ? rawChannel : null,
+    siteUrl: rawSite.length > 0 ? rawSite.replace(/\/$/, "") : null,
     pollTimeoutSec: 25,
     syncIntervalMs: 60_000
   };

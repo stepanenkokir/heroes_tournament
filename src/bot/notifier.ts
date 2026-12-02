@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import type { AppDbBundle } from "../db/client";
-import { getMoscowTodayIso } from "../db/dates";
+import { addDaysIso, getMoscowTodayIso, moscowCivilToUtcMs } from "../db/dates";
 import { syncPortalTimeline, upsertOAuthUser } from "../db/engine";
 import {
   getDisputeProtocolView,
@@ -13,11 +13,21 @@ import {
   type usersTable
 } from "../db/schema";
 import {
+  buildDisputeDetailKeyboard,
   formatBillboard,
-  formatDisputeAnnounceNotification,
-  formatDisputeResultNotification
+  formatDisputeAnnounceTeaser,
+  formatDisputeResultTeaser
 } from "./formatters";
-import type { TelegramApiClient, TelegramUser } from "./telegram-api";
+import type { InlineKeyboardMarkup, TelegramApiClient, TelegramUser } from "./telegram-api";
+
+export const CATCH_UP_GAP_MS = 45 * 60 * 1000;
+const PACE_ID = "pace:last";
+
+export interface BroadcastOptions {
+  now?: Date;
+  botUsername?: string | null;
+  siteUrl?: string | null;
+}
 
 export interface SubscriberRecord {
   subscriber: typeof telegramSubscribersTable.$inferSelect;
@@ -129,12 +139,7 @@ function recordOutbound(
     .run();
 }
 
-async function broadcastMessage(
-  bundle: AppDbBundle,
-  api: TelegramApiClient,
-  channelId: string | null,
-  text: string
-): Promise<void> {
+function listTargets(bundle: AppDbBundle, channelId: string | null): string[] {
   const targets: string[] = [];
   if (channelId) {
     targets.push(channelId);
@@ -144,22 +149,189 @@ async function broadcastMessage(
     .select()
     .from(telegramSubscribersTable)
     .all()
-    .filter((s) => s.notifyEnabled);
+    .filter((subscriber) => subscriber.notifyEnabled);
 
-  for (const sub of subscribers) {
-    if (!targets.includes(sub.chatId)) {
-      targets.push(sub.chatId);
+  for (const subscriber of subscribers) {
+    if (!targets.includes(subscriber.chatId)) {
+      targets.push(subscriber.chatId);
     }
   }
+  return targets;
+}
 
-  for (const targetChatId of targets) {
-    try {
-      await api.sendMessage({ chatId: targetChatId, text });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn(`[bot] Не удалось отправить сообщение в чат ${targetChatId}: ${msg}`);
-    }
+async function sendToChat(
+  api: TelegramApiClient,
+  chatId: string,
+  text: string,
+  replyMarkup?: InlineKeyboardMarkup
+): Promise<void> {
+  try {
+    await api.sendMessage({
+      chatId,
+      text,
+      ...(replyMarkup && replyMarkup.inline_keyboard.length > 0 ? { replyMarkup } : {})
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`[bot] Не удалось отправить сообщение в чат ${chatId}: ${msg}`);
   }
+}
+
+async function broadcastMessage(
+  bundle: AppDbBundle,
+  api: TelegramApiClient,
+  channelId: string | null,
+  text: string,
+  replyMarkup?: InlineKeyboardMarkup
+): Promise<void> {
+  for (const targetChatId of listTargets(bundle, channelId)) {
+    await sendToChat(api, targetChatId, text, replyMarkup);
+  }
+}
+
+async function broadcastBattlePost(
+  bundle: AppDbBundle,
+  api: TelegramApiClient,
+  channelId: string | null,
+  text: string,
+  disputeId: string,
+  botUsername: string | null,
+  siteUrl: string | null
+): Promise<void> {
+  for (const targetChatId of listTargets(bundle, channelId)) {
+    const isChannel = channelId != null && targetChatId === channelId;
+    const replyMarkup = buildDisputeDetailKeyboard({
+      disputeId,
+      mode: isChannel ? "url" : "callback",
+      botUsername,
+      siteUrl
+    });
+    await sendToChat(api, targetChatId, text, replyMarkup);
+  }
+}
+
+export function publicationSlotHour(index: number, count: number): number {
+  if (count <= 1) {
+    return 12;
+  }
+  const hours = [10, 13, 16, 19];
+  return hours[Math.min(index, hours.length - 1)] ?? 19;
+}
+
+function readPaceMs(bundle: AppDbBundle): number | null {
+  const row = bundle.db
+    .select()
+    .from(telegramOutboundTable)
+    .where(eq(telegramOutboundTable.id, PACE_ID))
+    .get();
+  if (!row) {
+    return null;
+  }
+  const parsed = Date.parse(row.sentAt);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+function writePace(bundle: AppDbBundle, now: Date): void {
+  const sentAt = now.toISOString();
+  const existing = bundle.db
+    .select()
+    .from(telegramOutboundTable)
+    .where(eq(telegramOutboundTable.id, PACE_ID))
+    .get();
+  if (existing) {
+    bundle.db
+      .update(telegramOutboundTable)
+      .set({ sentAt })
+      .where(eq(telegramOutboundTable.id, PACE_ID))
+      .run();
+    return;
+  }
+  bundle.db
+    .insert(telegramOutboundTable)
+    .values({ id: PACE_ID, kind: "pace", disputeId: PACE_ID, sentAt })
+    .run();
+}
+
+interface SlotBatch {
+  instantMs: number;
+  resultId: string | null;
+  announceId: string | null;
+}
+
+function nextDueSlot(
+  bundle: AppDbBundle,
+  todayIso: string,
+  now: Date
+): SlotBatch | null {
+  const disputes = bundle.db
+    .select()
+    .from(disputesTable)
+    .orderBy(asc(disputesTable.scheduledDate), asc(disputesTable.matchOrder))
+    .all();
+
+  const byDate = new Map<string, typeof disputes>();
+  for (const dispute of disputes) {
+    const day = byDate.get(dispute.scheduledDate) ?? [];
+    day.push(dispute);
+    byDate.set(dispute.scheduledDate, day);
+  }
+
+  const slots = new Map<string, SlotBatch>();
+  const ensure = (publicationDate: string, slotIndex: number, slotCount: number): SlotBatch => {
+    const key = `${publicationDate}:${slotIndex}`;
+    const existing = slots.get(key);
+    if (existing) {
+      return existing;
+    }
+    const created: SlotBatch = {
+      instantMs: moscowCivilToUtcMs(publicationDate, publicationSlotHour(slotIndex, slotCount)),
+      resultId: null,
+      announceId: null
+    };
+    slots.set(key, created);
+    return created;
+  };
+
+  for (const [scheduledDate, dayDisputes] of byDate) {
+    const ordered = [...dayDisputes].sort((a, b) => a.matchOrder - b.matchOrder);
+    ordered.forEach((dispute, slotIndex) => {
+      if (
+        dispute.status === "announced" &&
+        dispute.scheduledDate <= todayIso &&
+        !hasOutboundRecord(bundle, `announce:${dispute.id}`)
+      ) {
+        const slot = ensure(scheduledDate, slotIndex, ordered.length);
+        slot.announceId = dispute.id;
+      }
+      if (dispute.status === "completed" && !hasOutboundRecord(bundle, `result:${dispute.id}`)) {
+        const publicationDate = addDaysIso(dispute.scheduledDate, 1);
+        if (publicationDate <= todayIso) {
+          const slot = ensure(publicationDate, slotIndex, ordered.length);
+          slot.resultId = dispute.id;
+        }
+      }
+    });
+  }
+
+  const nowMs = now.getTime();
+  const due = [...slots.values()]
+    .filter((slot) => (slot.resultId || slot.announceId) && nowMs >= slot.instantMs)
+    .sort((a, b) => a.instantMs - b.instantMs);
+
+  const next = due[0];
+  if (!next) {
+    return null;
+  }
+
+  const lastPace = readPaceMs(bundle);
+  if (
+    lastPace != null &&
+    nowMs - lastPace < CATCH_UP_GAP_MS &&
+    next.instantMs <= lastPace
+  ) {
+    return null;
+  }
+  return next;
 }
 
 /**
@@ -171,9 +343,13 @@ export async function syncAndBroadcastDisputes(
   bundle: AppDbBundle,
   api: TelegramApiClient,
   channelId: string | null,
-  asOfDateIso: string = getMoscowTodayIso()
+  asOfDateIso: string = getMoscowTodayIso(),
+  options: BroadcastOptions = {}
 ): Promise<{ resultsSent: number; announcesSent: number }> {
   const todayIso = asOfDateIso;
+  const now = options.now ?? new Date();
+  const botUsername = options.botUsername ?? null;
+  const siteUrl = options.siteUrl ?? null;
   syncPortalTimeline(bundle, todayIso);
 
   const existingOutboundCount = bundle.db.select().from(telegramOutboundTable).all().length;
@@ -198,46 +374,57 @@ export async function syncAndBroadcastDisputes(
     tx();
 
     const home = getHomePortalData(bundle);
-    const { text } = formatBillboard(home);
-    await broadcastMessage(bundle, api, channelId, text);
+    const formatted = formatBillboard(home, {
+      linkMode: "url",
+      botUsername,
+      siteUrl
+    });
+    await broadcastMessage(bundle, api, channelId, formatted.text, formatted.replyMarkup);
+    return { resultsSent: 0, announcesSent: 0 };
+  }
+
+  const slot = nextDueSlot(bundle, todayIso, now);
+  if (!slot) {
     return { resultsSent: 0, announcesSent: 0 };
   }
 
   let resultsSent = 0;
   let announcesSent = 0;
 
-  for (const dispute of allDisputes) {
-    if (dispute.status === "completed") {
-      const outId = `result:${dispute.id}`;
-      if (!hasOutboundRecord(bundle, outId)) {
-        const protocol = getDisputeProtocolView(dispute.id, bundle);
-        if (protocol && protocol.card.heroA && protocol.card.heroB) {
-          const commentaryRu =
-            protocol.commentaries.find((c) => c.locale === "ru") ?? null;
-          const text = formatDisputeResultNotification({
-            card: protocol.card,
-            eloA: protocol.eloA,
-            eloB: protocol.eloB,
-            commentaryRu
-          });
-          await broadcastMessage(bundle, api, channelId, text);
-          resultsSent += 1;
-        }
-        recordOutbound(bundle, outId, "result", dispute.id, todayIso);
-      }
-    } else if (dispute.status === "announced") {
-      const outId = `announce:${dispute.id}`;
-      if (!hasOutboundRecord(bundle, outId)) {
-        const protocol = getDisputeProtocolView(dispute.id, bundle);
-        if (protocol && protocol.card.heroA && protocol.card.heroB) {
-          const text = formatDisputeAnnounceNotification(protocol.card);
-          await broadcastMessage(bundle, api, channelId, text);
-          announcesSent += 1;
-        }
-        recordOutbound(bundle, outId, "announce", dispute.id, todayIso);
-      }
+  if (slot.resultId) {
+    const protocol = getDisputeProtocolView(slot.resultId, bundle);
+    if (protocol && protocol.card.heroA && protocol.card.heroB) {
+      await broadcastBattlePost(
+        bundle,
+        api,
+        channelId,
+        formatDisputeResultTeaser(protocol.card),
+        slot.resultId,
+        botUsername,
+        siteUrl
+      );
+      resultsSent += 1;
     }
+    recordOutbound(bundle, `result:${slot.resultId}`, "result", slot.resultId, todayIso);
   }
 
+  if (slot.announceId) {
+    const protocol = getDisputeProtocolView(slot.announceId, bundle);
+    if (protocol && protocol.card.heroA && protocol.card.heroB) {
+      await broadcastBattlePost(
+        bundle,
+        api,
+        channelId,
+        formatDisputeAnnounceTeaser(protocol.card),
+        slot.announceId,
+        botUsername,
+        siteUrl
+      );
+      announcesSent += 1;
+    }
+    recordOutbound(bundle, `announce:${slot.announceId}`, "announce", slot.announceId, todayIso);
+  }
+
+  writePace(bundle, now);
   return { resultsSent, announcesSent };
 }

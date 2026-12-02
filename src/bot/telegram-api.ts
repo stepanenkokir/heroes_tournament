@@ -36,7 +36,8 @@ export interface TelegramUpdate {
 
 export interface InlineKeyboardButton {
   text: string;
-  callback_data: string;
+  callback_data?: string;
+  url?: string;
 }
 
 export interface InlineKeyboardMarkup {
@@ -83,6 +84,10 @@ export class TelegramApiClient {
       );
     }
     return data.result;
+  }
+
+  async getMe(): Promise<TelegramUser> {
+    return this.call<TelegramUser>("getMe");
   }
 
   async deleteWebhook(): Promise<boolean> {

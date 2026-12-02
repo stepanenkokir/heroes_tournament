@@ -37,6 +37,15 @@ async function runBot(): Promise<void> {
   await api.deleteWebhook();
   await api.setMyCommands(BOT_COMMANDS);
 
+  let botUsername: string | null = null;
+  try {
+    const me = await api.getMe();
+    botUsername = me.username ?? null;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`[bot] Не удалось прочитать имя бота: ${msg}`);
+  }
+
   console.log(
     `[bot] Telegram-бот запущен (БД: ${dbPath}, канал: ${config.channelId ?? "не задан, только личные чаты"}).`
   );
@@ -59,7 +68,13 @@ async function runBot(): Promise<void> {
         const { resultsSent, announcesSent } = await syncAndBroadcastDisputes(
           bundle,
           api,
-          config.channelId
+          config.channelId,
+          getMoscowTodayIso(),
+          {
+            now: new Date(),
+            botUsername,
+            siteUrl: config.siteUrl
+          }
         );
         if (resultsSent > 0 || announcesSent > 0) {
           console.log(
