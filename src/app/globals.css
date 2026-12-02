@@ -293,14 +293,95 @@ a {
   padding: 2rem 1.5rem 4rem;
 }
 
+.tg-prefs {
+  display: none;
+}
+
 html[data-shell="telegram"] .site-header,
 html[data-shell="telegram"] .site-footer {
   display: none;
 }
 
+html[data-shell="telegram"] .tg-prefs {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  padding: calc(
+      0.45rem + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)
+    )
+    1rem 0.45rem;
+  background: var(--header-bg);
+  border-bottom: 3px solid var(--cinnabar);
+  box-shadow: 0 4px 16px rgba(26, 23, 20, 0.22);
+}
+
+html[data-shell="telegram"],
+html[data-shell="telegram"] body {
+  min-height: var(--tg-viewport-stable-height, 100vh);
+  background-color: var(--paper-bg);
+  overscroll-behavior: none;
+}
+
 html[data-shell="telegram"] .site-main {
-  padding-top: calc(1rem + var(--tg-content-safe-area-inset-top, 0px));
-  padding-bottom: calc(1.5rem + var(--tg-content-safe-area-inset-bottom, 0px));
+  padding: 0.85rem 0.85rem
+    calc(
+      1.25rem + var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)
+    );
+}
+
+html[data-shell="telegram"] .page-hero {
+  display: flex;
+  flex-direction: column;
+  padding: 1.05rem 0.95rem 1rem;
+  margin-bottom: 1.15rem;
+}
+
+html[data-shell="telegram"] .page-hero__top-bar {
+  display: contents;
+}
+
+html[data-shell="telegram"] .page-hero__title {
+  order: 1;
+  font-size: 1.65rem;
+  margin-bottom: 0.3rem;
+}
+
+html[data-shell="telegram"] .page-hero__subtitle {
+  order: 2;
+  margin-bottom: 0.35rem;
+}
+
+html[data-shell="telegram"] .page-hero__dates {
+  order: 3;
+  line-height: 1.35;
+}
+
+html[data-shell="telegram"] .edition-switcher {
+  order: 4;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin-top: 0.75rem;
+  padding-bottom: 0.15rem;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-shell="telegram"] .edition-switcher::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-shell="telegram"] .edition-pill {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+html[data-shell="telegram"] .active-cup-notice,
+html[data-shell="telegram"] .champion-banner {
+  order: 5;
 }
 
 .site-footer {

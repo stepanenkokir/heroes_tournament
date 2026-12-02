@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { LOCALE_COOKIE, parseLocale } from "@/i18n/locale";
+import { THEME_COLORS, readStoredTheme, type Theme } from "@/theme";
 
 type ColorScheme = "light" | "dark";
 
@@ -12,13 +13,26 @@ interface TelegramBackButton {
   offClick: (callback: () => void) => void;
 }
 
+interface TelegramInset {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 interface TelegramWebApp {
   ready: () => void;
   expand: () => void;
   platform?: string;
   colorScheme?: ColorScheme;
+  isFullscreen?: boolean;
+  safeAreaInset?: TelegramInset;
+  contentSafeAreaInset?: TelegramInset;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
+  setBottomBarColor?: (color: string) => void;
+  disableVerticalSwipes?: () => void;
+  requestFullscreen?: () => void;
   onEvent: (event: string, callback: () => void) => void;
   offEvent: (event: string, callback: () => void) => void;
   isVersionAtLeast?: (version: string) => boolean;
@@ -52,6 +66,39 @@ function hasLocaleCookie(): boolean {
   return document.cookie.split(";").some((part) => part.trim().startsWith(`${LOCALE_COOKIE}=`));
 }
 
+function paintChrome(app: TelegramWebApp, theme: Theme) {
+  const colors = THEME_COLORS[theme];
+  app.setHeaderColor?.(colors.header);
+  app.setBackgroundColor?.(colors.bg);
+  app.setBottomBarColor?.(colors.bottom);
+}
+
+function applyInsets(app: TelegramWebApp) {
+  const root = document.documentElement;
+  const write = (prefix: string, inset: TelegramInset | undefined) => {
+    if (!inset) {
+      return;
+    }
+    for (const side of ["top", "right", "bottom", "left"] as const) {
+      root.style.setProperty(`--tg-${prefix}-${side}`, `${inset[side] ?? 0}px`);
+    }
+  };
+  write("safe-area-inset", app.safeAreaInset);
+  write("content-safe-area-inset", app.contentSafeAreaInset);
+}
+
+function openFull(app: TelegramWebApp) {
+  app.expand();
+  app.disableVerticalSwipes?.();
+  if (!app.isFullscreen && app.isVersionAtLeast?.("8.0")) {
+    try {
+      app.requestFullscreen?.();
+    } catch {
+      // Older clients reject fullscreen outside a user gesture; expand() already ran.
+    }
+  }
+}
+
 export function TelegramShell() {
   useEffect(() => {
     const app = window.Telegram?.WebApp;
@@ -61,15 +108,28 @@ export function TelegramShell() {
 
     document.documentElement.dataset.shell = "telegram";
     app.ready();
-    app.expand();
+    openFull(app);
 
     const applyTheme = () => {
-      document.documentElement.dataset.theme = app.colorScheme === "dark" ? "dark" : "light";
-      app.setHeaderColor?.("bg_color");
-      app.setBackgroundColor?.("bg_color");
+      const saved = readStoredTheme();
+      const theme: Theme = saved ?? (app.colorScheme === "dark" ? "dark" : "light");
+      document.documentElement.dataset.theme = theme;
+      paintChrome(app, theme);
+      applyInsets(app);
     };
+    const applyInsetsBound = () => applyInsets(app);
     applyTheme();
     app.onEvent("themeChanged", applyTheme);
+    app.onEvent("safeAreaChanged", applyInsetsBound);
+    app.onEvent("contentSafeAreaChanged", applyInsetsBound);
+    app.onEvent("fullscreenChanged", applyInsetsBound);
+
+    const release = () => {
+      app.offEvent("themeChanged", applyTheme);
+      app.offEvent("safeAreaChanged", applyInsetsBound);
+      app.offEvent("contentSafeAreaChanged", applyInsetsBound);
+      app.offEvent("fullscreenChanged", applyInsetsBound);
+    };
 
     if (!hasLocaleCookie()) {
       const lang = parseLocale(app.initDataUnsafe?.user?.language_code);
@@ -77,7 +137,7 @@ export function TelegramShell() {
         const url = new URL(window.location.href);
         url.searchParams.set("lang", lang);
         window.location.replace(url.toString());
-        return;
+        return release;
       }
     }
 
@@ -101,7 +161,7 @@ export function TelegramShell() {
     }
 
     return () => {
-      app.offEvent("themeChanged", applyTheme);
+      release();
       back?.offClick(onBack);
       back?.hide();
     };
