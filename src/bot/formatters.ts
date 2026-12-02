@@ -14,6 +14,17 @@ import type {
   InlineKeyboardMarkup,
   ReplyKeyboardMarkup
 } from "./telegram-api";
+import {
+  type PreColumn,
+  type WidgetColumn,
+  escapeHtml,
+  renderPreTable,
+  renderWidgetTable,
+  wrap,
+  wrapHtml
+} from "./text-layout";
+
+export { escapeHtml, wrapHtml };
 
 export const MENU_BUTTONS = {
   tables: "🏆 Таблицы",
@@ -33,14 +44,6 @@ export const MAIN_REPLY_KEYBOARD: ReplyKeyboardMarkup = {
   resize_keyboard: true,
   is_persistent: true
 };
-
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 export function domainTitleRu(domain: string): string {
   const entry = ru.domains[domain as DomainId];
@@ -88,95 +91,167 @@ export function formatWelcomeMessage(displayName: string, notifyEnabled: boolean
   ].join("\n");
 }
 
-export function formatGroupTable(view: TournamentFullView, groupCode: string): string {
+export interface LaidOutTable {
+  text: string;
+  widgetHtml: string;
+}
+
+const GROUP_PRE: PreColumn[] = [
+  { width: 2, align: "right" },
+  { width: 10 },
+  { width: 2, align: "right" },
+  { width: 5 },
+  { width: 2, align: "right" },
+  { width: 4, align: "right" }
+];
+
+const GROUP_WIDGET: WidgetColumn[] = [
+  { header: "#", share: 6 },
+  { header: "Имя", share: 24 },
+  { header: "И", share: 6 },
+  { header: "В", share: 6 },
+  { header: "Н", share: 6 },
+  { header: "П", share: 6 },
+  { header: "Очки", share: 8 },
+  { header: "Слава", share: 16 },
+  { header: "Δ", share: 12 },
+  { header: "Ст.", share: 10 }
+];
+
+const RATING_PRE: PreColumn[] = [
+  { width: 2, align: "right" },
+  { width: 10 },
+  { width: 4, align: "right" },
+  { width: 4, align: "right" },
+  { width: 5 }
+];
+
+const RATING_WIDGET: WidgetColumn[] = [
+  { header: "#", share: 8 },
+  { header: "Имя", share: 32 },
+  { header: "Рейт", share: 14 },
+  { header: "Δ", share: 12 },
+  { header: "ВНП", share: 22 },
+  { header: "Куб", share: 12 }
+];
+
+function signed(value: number): string {
+  return value > 0 ? `+${value}` : String(value);
+}
+
+function rankCell(rank: number, marked: boolean): string {
+  const base = String(rank);
+  if (marked && base.length < 2) {
+    return `${base}*`;
+  }
+  return base;
+}
+
+function boldWrapped(text: string): string {
+  return wrap(text)
+    .map((line) => `<b>${escapeHtml(line)}</b>`)
+    .join("\n");
+}
+
+function quoteBlock(text: string): string {
+  return `<blockquote expandable>${wrapHtml(text)}</blockquote>`;
+}
+
+function widgetParagraph(text: string): string {
+  return `<p>${escapeHtml(text)}</p>`;
+}
+
+function disputeCardText(card: DisputeCardView, playoff: boolean): string {
+  const { dispute, heroA, heroB } = card;
+  const nameA = heroA?.name ?? (playoff ? localizeSourceLabel(dispute.sourceLabelA, "ru", ru) : "Угол A");
+  const nameB = heroB?.name ?? (playoff ? localizeSourceLabel(dispute.sourceLabelB, "ru", ru) : "Угол B");
+  const stage = playoff
+    ? (dispute.playoffSlot ?? stageLabel(dispute.stage, dispute.groupCode, ru))
+    : `Д${dispute.dayOffset + 1}`;
+  const head = wrapHtml(`${stage} · ${dispute.scheduledDate}`);
+  if (dispute.status === "completed") {
+    const winner =
+      dispute.winnerSide === "A" ? nameA : dispute.winnerSide === "B" ? nameB : "Ничья";
+    return [
+      head,
+      boldWrapped(`${nameA} ${dispute.acclaimA}:${dispute.acclaimB} ${nameB}`),
+      wrapHtml(`стойк. ${dispute.retentionA}·${dispute.retentionB}${formatResolutionBadge(dispute)}`),
+      ...(playoff ? [wrapHtml(`победитель: ${winner}`)] : [])
+    ].join("\n");
+  }
+  if (dispute.status === "announced") {
+    return [head, boldWrapped(`${nameA} — ${nameB}`), wrapHtml("приёмы открыты")].join("\n");
+  }
+  return [head, wrapHtml(`${nameA} — ${nameB}`)].join("\n");
+}
+
+export function formatGroupTable(view: TournamentFullView, groupCode: string): LaidOutTable {
   const group = view.groups.find((g) => g.groupCode === groupCode) ?? view.groups[0];
   if (!group) {
-    return "Данные групп не найдены.";
+    const text = "Данные групп не найдены.";
+    return { text, widgetHtml: widgetParagraph(text) };
   }
 
-  const lines: string[] = [
+  const preRows = group.standings.map((row) => [
+    rankCell(row.rank, row.qualified),
+    row.hero.name,
+    String(row.played),
+    `${row.wins}-${row.draws}-${row.losses}`,
+    String(row.points),
+    signed(row.acclaimDiff)
+  ]);
+  const widgetRows = group.standings.map((row) => [
+    rankCell(row.rank, row.qualified),
+    row.hero.name,
+    String(row.played),
+    String(row.wins),
+    String(row.draws),
+    String(row.losses),
+    String(row.points),
+    `${row.acclaimFor}:${row.acclaimAgainst}`,
+    signed(row.acclaimDiff),
+    String(row.retentionFor)
+  ]);
+  const heading = `Группа ${group.groupCode} · Турнирная таблица`;
+  const note = "* — выход в плей-офф";
+  const cards = group.disputes.map((card) => disputeCardText(card, false));
+  const text = [
     `<b>${escapeHtml(view.tournament.title)}</b>`,
     `<i>${escapeHtml(view.tournament.subtitle)}</i>`,
     ``,
-    `<b>Группа ${escapeHtml(group.groupCode)} · Турнирная таблица</b>`,
-    `<code>#  Герой                 И В Н П  Очк  Слава    Ст.</code>`
-  ];
-
-  for (const row of group.standings) {
-    const mark = row.qualified ? "✦" : " ";
-    const namePad = row.hero.name.slice(0, 18).padEnd(18, " ");
-    const wdl = `${row.played} ${row.wins} ${row.draws} ${row.losses}`;
-    const pts = String(row.points).padStart(2, " ");
-    const diffSign = row.acclaimDiff > 0 ? `+${row.acclaimDiff}` : String(row.acclaimDiff);
-    const acclaimStr = `${row.acclaimFor}:${row.acclaimAgainst}(${diffSign})`.padEnd(8, " ");
-    lines.push(
-      `<code>${row.rank}${mark} ${escapeHtml(namePad)} ${wdl}  ${pts}   ${acclaimStr} ${row.retentionFor}</code>`
-    );
-  }
-
-  lines.push(``, `<b>Схватки группы ${escapeHtml(group.groupCode)}:</b>`);
-  for (const card of group.disputes) {
-    const { dispute, heroA, heroB } = card;
-    const nameA = escapeHtml(heroA?.name ?? "Угол A");
-    const nameB = escapeHtml(heroB?.name ?? "Угол B");
-    if (dispute.status === "completed") {
-      lines.push(
-        `• Д${dispute.dayOffset + 1} (${dispute.scheduledDate}): <b>${nameA} ${dispute.acclaimA}:${dispute.acclaimB} ${nameB}</b> (стойк. ${dispute.retentionA}·${dispute.retentionB})`
-      );
-    } else if (dispute.status === "announced") {
-      lines.push(
-        `• Д${dispute.dayOffset + 1} (${dispute.scheduledDate}): 📣 <b>${nameA} — ${nameB}</b> (приёмы открыты)`
-      );
-    } else {
-      lines.push(`• Д${dispute.dayOffset + 1} (${dispute.scheduledDate}): ⏳ ${nameA} — ${nameB}`);
-    }
-  }
-
-  lines.push(``, `<i>✦ — зона выхода в плей-офф (1–2 места)</i>`);
-  return lines.join("\n");
+    `<b>${escapeHtml(heading)}</b>`,
+    renderPreTable(["#", "Имя", "И", "ВНП", "О", "Δ"], GROUP_PRE, preRows),
+    ``,
+    `<i>${escapeHtml(note)}</i>`,
+    ``,
+    `<b>Схватки группы ${escapeHtml(group.groupCode)}:</b>`,
+    ...cards
+  ].join("\n");
+  const widgetHtml = [
+    `<h3>${escapeHtml(view.tournament.title)}</h3>`,
+    widgetParagraph(view.tournament.subtitle),
+    `<h4>${escapeHtml(heading)}</h4>`,
+    renderWidgetTable(GROUP_WIDGET, widgetRows),
+    widgetParagraph(note),
+    `<h4>Схватки группы ${escapeHtml(group.groupCode)}</h4>`,
+    ...group.disputes.map((card) => `<p>${disputeCardText(card, false).replace(/\n/g, "<br>")}</p>`)
+  ].join("");
+  return { text, widgetHtml };
 }
 
 export function formatPlayoffBracket(view: TournamentFullView): string {
   const lines: string[] = [
     `<b>${escapeHtml(view.tournament.title)}</b>`,
-    `<b>Сетка плей-офф (Четвертьфиналы, Полуфиналы, Финал)</b>`,
+    `<b>Сетка плей-офф</b>`,
     ``
   ];
 
   for (const item of view.playoffs) {
-    const { dispute, heroA, heroB } = item.card;
-    const stageTitle = stageLabel(dispute.stage, dispute.groupCode, ru);
-    const nameA = escapeHtml(
-      heroA?.name ?? localizeSourceLabel(dispute.sourceLabelA, "ru", ru)
-    );
-    const nameB = escapeHtml(
-      heroB?.name ?? localizeSourceLabel(dispute.sourceLabelB, "ru", ru)
-    );
-
-    if (dispute.status === "completed") {
-      const winnerName =
-        dispute.winnerSide === "A"
-          ? nameA
-          : dispute.winnerSide === "B"
-            ? nameB
-            : "Ничья";
-      const extraNote = formatResolutionBadge(dispute);
-      lines.push(
-        `• <b>[${escapeHtml(dispute.playoffSlot ?? stageTitle)}]</b> (${dispute.scheduledDate})\n  <b>${nameA} ${dispute.acclaimA}:${dispute.acclaimB} ${nameB}</b>${extraNote}\n  Победитель: <b>${winnerName}</b>`
-      );
-    } else if (dispute.status === "announced") {
-      lines.push(
-        `• <b>[${escapeHtml(dispute.playoffSlot ?? stageTitle)}]</b> (${dispute.scheduledDate})\n  📣 <b>${nameA} vs ${nameB}</b> — навыки открыты сегодня`
-      );
-    } else {
-      lines.push(
-        `• <b>[${escapeHtml(dispute.playoffSlot ?? stageTitle)}]</b> (${dispute.scheduledDate})\n  ⏳ ${nameA} vs ${nameB}`
-      );
-    }
+    lines.push(disputeCardText(item.card, true), ``);
   }
 
   if (view.champion) {
-    lines.push(``, `🏆 <b>Обладатель Кубка:</b> ${escapeHtml(view.champion.name)}`);
+    lines.push(`🏆 <b>Обладатель Кубка:</b> ${escapeHtml(view.champion.name)}`);
   }
 
   return lines.join("\n");
@@ -247,13 +322,33 @@ export function buildDisputeDetailKeyboard(params: {
 
   const site = params.siteUrl?.trim().replace(/\/$/, "");
   if (site) {
-    row.push({
-      text: "На сайте",
-      url: `${site}/disputes/${encodeURIComponent(params.disputeId)}`
-    });
+    const url = `${site}/disputes/${encodeURIComponent(params.disputeId)}`;
+    row.push(
+      params.mode === "callback"
+        ? { text: "Открыть", web_app: { url } }
+        : { text: "На сайте", url }
+    );
   }
 
   return { inline_keyboard: row.length > 0 ? [row] : [] };
+}
+
+export function appendPortalButton(
+  markup: InlineKeyboardMarkup,
+  label: string,
+  path: string,
+  siteUrl: string | null | undefined,
+  asWebApp: boolean
+): InlineKeyboardMarkup {
+  const site = siteUrl?.trim().replace(/\/$/, "");
+  if (!site) {
+    return markup;
+  }
+  const url = `${site}${path.startsWith("/") ? path : `/${path}`}`;
+  const button: InlineKeyboardButton = asWebApp
+    ? { text: label, web_app: { url } }
+    : { text: label, url };
+  return { inline_keyboard: [...markup.inline_keyboard, [button]] };
 }
 
 export function formatBillboard(
@@ -277,7 +372,7 @@ export function formatBillboard(
     lines.push(``, `<b>Сегодня:</b>`);
     for (const card of data.todayDisputes) {
       const { stage, nameA, nameB } = disputePairLabel(card);
-      lines.push(`• ${escapeHtml(stage)}: <b>${escapeHtml(nameA)} — ${escapeHtml(nameB)}</b>`);
+      lines.push(wrapHtml(stage), boldWrapped(`${nameA} — ${nameB}`));
       const keyboard = buildDisputeDetailKeyboard({
         disputeId: card.dispute.id,
         mode: linkMode,
@@ -298,7 +393,8 @@ export function formatBillboard(
     for (const card of data.upcomingVotingDisputes) {
       const { stage, nameA, nameB } = disputePairLabel(card);
       lines.push(
-        `• ${card.dispute.scheduledDate} · ${escapeHtml(stage)}: <b>${escapeHtml(nameA)} — ${escapeHtml(nameB)}</b>`
+        wrapHtml(`${card.dispute.scheduledDate} · ${stage}`),
+        boldWrapped(`${nameA} — ${nameB}`)
       );
     }
   } else {
@@ -336,7 +432,8 @@ export function formatHeroesPage(
   slice.forEach((hero, idx) => {
     const rank = safePage * pageSize + idx + 1;
     lines.push(
-      `${rank}. <b>${escapeHtml(hero.name)}</b> (${hero.currentRating} очк.) — <i>${escapeHtml(hero.epithet)}</i>`
+      `${rank}. <b>${escapeHtml(hero.name)}</b> (${hero.currentRating})`,
+      `<i>${wrapHtml(hero.epithet)}</i>`
     );
   });
 
@@ -379,22 +476,26 @@ export function formatHeroDetail(
     `<b>🎭 ${escapeHtml(hero.name)}</b>`,
     `<i>${escapeHtml(hero.origin)} · ${escapeHtml(hero.epithet)}</i>`,
     ``,
-    `Рейтинг: <b>${hero.currentRating}</b> (#${rank}) · Кубков: <b>${hero.trophiesCount}</b>`,
-    `Схваток: <b>${hero.matchesPlayed}</b> (${hero.wins}В · ${hero.draws}Н · ${hero.losses}П)`,
+    wrapHtml(`Рейтинг ${hero.currentRating} · место ${rank} · кубков ${hero.trophiesCount}`),
+    wrapHtml(`Схваток ${hero.matchesPlayed} · ${hero.wins}В ${hero.draws}Н ${hero.losses}П`),
     ``,
-    `<b>⚔️ 5 Ударов (Сила / Хитрость):</b>`
+    `<b>5 Ударов</b>`
   ];
 
   for (const s of dominants) {
     lines.push(
-      `${s.slot}. <b>${escapeHtml(s.title)}</b> [${domainTitleRu(s.domain)} · ${s.primaryStat}/${s.secondaryStat}]\n   <i>${escapeHtml(s.description)}</i>`
+      `${s.slot}. <b>${escapeHtml(s.title)}</b>`,
+      wrapHtml(`${domainTitleRu(s.domain)} · ${s.primaryStat}/${s.secondaryStat}`),
+      quoteBlock(s.description)
     );
   }
 
-  lines.push(``, `<b>🛡 5 Щитов (Крепость / Ловкость):</b>`);
+  lines.push(``, `<b>5 Щитов</b>`);
   for (const s of appeals) {
     lines.push(
-      `${s.slot}. <b>${escapeHtml(s.title)}</b> [${domainTitleRu(s.domain)} · ${s.primaryStat}/${s.secondaryStat}]\n   <i>${escapeHtml(s.description)}</i>`
+      `${s.slot}. <b>${escapeHtml(s.title)}</b>`,
+      wrapHtml(`${domainTitleRu(s.domain)} · ${s.primaryStat}/${s.secondaryStat}`),
+      quoteBlock(s.description)
     );
   }
 
@@ -414,27 +515,37 @@ export function formatRatingsLeaderboard(
     peakRating: number;
   }>,
   verification: { valid: boolean; totalEvents: number; initialRating: number }
-): string {
+): LaidOutTable {
   const top = rows.slice(0, 15);
-  const lines: string[] = [
-    `<b>📊 Топ рейтинга героев (Топ-15 из ${rows.length})</b>`,
-    `Старт: ${verification.initialRating} · Боёв проверено: ${verification.totalEvents} · Честность счёта: ${verification.valid ? "✅ всё сходится" : "⚠️ ошибка"}`,
+  const heading = `Топ рейтинга героев (${top.length} из ${rows.length})`;
+  const check = `Старт: ${verification.initialRating} · боёв: ${verification.totalEvents} · ${verification.valid ? "счёт сходится" : "ошибка счёта"}`;
+  const preRows = top.map((row) => [
+    String(row.rank),
+    row.hero.name,
+    String(row.hero.currentRating),
+    signed(row.netDelta),
+    `${row.hero.wins}-${row.hero.draws}-${row.hero.losses}`
+  ]);
+  const widgetRows = top.map((row) => [
+    String(row.rank),
+    row.hero.name,
+    String(row.hero.currentRating),
+    signed(row.netDelta),
+    `${row.hero.wins}-${row.hero.draws}-${row.hero.losses}`,
+    String(row.hero.trophiesCount)
+  ]);
+  const text = [
+    `<b>${escapeHtml(heading)}</b>`,
+    wrapHtml(check),
     ``,
-    `<code>#   Герой                 Рейт  Δ     В-Н-П   Куб</code>`
-  ];
-
-  for (const r of top) {
-    const rk = String(r.rank).padStart(2, " ");
-    const name = r.hero.name.slice(0, 18).padEnd(18, " ");
-    const elo = String(r.hero.currentRating).padStart(4, " ");
-    const deltaStr = (r.netDelta >= 0 ? `+${r.netDelta}` : String(r.netDelta)).padStart(4, " ");
-    const wdl = `${r.hero.wins}-${r.hero.draws}-${r.hero.losses}`.padEnd(7, " ");
-    lines.push(
-      `<code>${rk}. ${escapeHtml(name)} ${elo} ${deltaStr}  ${wdl} ${r.hero.trophiesCount}</code>`
-    );
-  }
-
-  return lines.join("\n");
+    renderPreTable(["#", "Имя", "Elo", "Δ", "ВНП"], RATING_PRE, preRows)
+  ].join("\n");
+  const widgetHtml = [
+    `<h3>${escapeHtml(heading)}</h3>`,
+    widgetParagraph(check),
+    renderWidgetTable(RATING_WIDGET, widgetRows)
+  ].join("");
+  return { text, widgetHtml };
 }
 
 export function formatDisputeResultNotification(params: {
@@ -457,36 +568,37 @@ export function formatDisputeResultNotification(params: {
         : `🤝 Исход: <b>Славы поровну (боевая ничья)</b>`;
 
   const lines: string[] = [
-    `⚔️ <b>Итог схватки · ${escapeHtml(tournament.title)}</b>`,
-    `${escapeHtml(stage)} · ${dispute.scheduledDate}`,
+    `<b>Итог схватки</b>`,
+    wrapHtml(tournament.title),
+    wrapHtml(`${stage} · ${dispute.scheduledDate}`),
     ``,
-    `<b>${nameA}  ${dispute.acclaimA ?? 0} : ${dispute.acclaimB ?? 0}  ${nameB}</b>`,
-    `Стойкость: ${dispute.retentionA ?? 0} · ${dispute.retentionB ?? 0}${formatResolutionBadge(dispute)}`,
+    boldWrapped(`${heroA?.name ?? "Сторона A"} ${dispute.acclaimA ?? 0}:${dispute.acclaimB ?? 0} ${heroB?.name ?? "Сторона B"}`),
+    wrapHtml(`Стойкость: ${dispute.retentionA ?? 0}·${dispute.retentionB ?? 0}${formatResolutionBadge(dispute)}`),
     winnerLine
   ];
 
   if (card.lesson) {
-    const learner = card.lesson.heroId === heroA?.id ? nameA : nameB;
+    const learner = card.lesson.heroId === heroA?.id ? (heroA?.name ?? "Сторона A") : (heroB?.name ?? "Сторона B");
     const statName = card.lesson.skill.kind === "dominant" ? "Сила" : "Крепость";
     lines.push(
-      `Урок: ${learner} — <b>${escapeHtml(card.lesson.skill.title)}</b>, ${statName} ${card.lesson.valueBefore}→<b>${card.lesson.valueAfter}</b>. Со следующего боя.`
+      wrapHtml(`Урок: ${learner} — ${card.lesson.skill.title}`),
+      wrapHtml(`${statName} ${card.lesson.valueBefore} → ${card.lesson.valueAfter}. Со следующего боя.`)
     );
   }
 
   if (eloA && eloB) {
-    const signA = eloA.delta >= 0 ? `+${eloA.delta}` : String(eloA.delta);
-    const signB = eloB.delta >= 0 ? `+${eloB.delta}` : String(eloB.delta);
     lines.push(
-      `Рейтинг: ${nameA} ${eloA.ratingBefore}→<b>${eloA.ratingAfter}</b> (${signA}) · ${nameB} ${eloB.ratingBefore}→<b>${eloB.ratingAfter}</b> (${signB})`
+      wrapHtml(
+        `Рейтинг: ${heroA?.name ?? "Сторона A"} ${eloA.ratingBefore} → ${eloA.ratingAfter} (${signed(eloA.delta)})`
+      ),
+      wrapHtml(
+        `${heroB?.name ?? "Сторона B"} ${eloB.ratingBefore} → ${eloB.ratingAfter} (${signed(eloB.delta)})`
+      )
     );
   }
 
   if (commentaryRu) {
-    lines.push(
-      ``,
-      `📝 <b>${escapeHtml(commentaryRu.headline)}</b>`,
-      `<i>${escapeHtml(commentaryRu.summary)}</i>`
-    );
+    lines.push(``, `<b>${escapeHtml(commentaryRu.headline)}</b>`, quoteBlock(commentaryRu.summary));
   }
 
   return lines.join("\n");
@@ -499,24 +611,37 @@ export function formatDisputeAnnounceNotification(card: DisputeCardView): string
   const nameB = escapeHtml(heroB?.name ?? "Сторона B");
 
   const lines: string[] = [
-    `📣 <b>Схватка дня · ${escapeHtml(tournament.title)}</b>`,
-    `${escapeHtml(stage)} · ${dispute.scheduledDate}`,
+    `<b>Схватка дня</b>`,
+    wrapHtml(tournament.title),
+    wrapHtml(`${stage} · ${dispute.scheduledDate}`),
     ``,
-    `<b>${nameA}</b> vs <b>${nameB}</b>`,
+    boldWrapped(`${heroA?.name ?? "Сторона A"} — ${heroB?.name ?? "Сторона B"}`),
     ``,
-    `<b>Открытые приёмы — ${nameA}:</b>`
+    `<b>Открытые приёмы — ${nameA}</b>`
   ];
 
   for (const pair of announcedA.filter((p) => !p.isSealed)) {
     lines.push(
-      `• Пара A${pair.slotIndex + 1}: ⚔️ <b>${escapeHtml(pair.dominant.title)}</b> (${domainTitleRu(pair.dominant.domain)}, ${pair.dominant.primaryStat}/${pair.dominant.secondaryStat}) · 🛡 <b>${escapeHtml(pair.appeal.title)}</b> (${domainTitleRu(pair.appeal.domain)}, ${pair.appeal.primaryStat}/${pair.appeal.secondaryStat})`
+      wrapHtml(`Пара A${pair.slotIndex + 1}`),
+      `<b>${escapeHtml(pair.dominant.title)}</b>`,
+      wrapHtml(`${domainTitleRu(pair.dominant.domain)} · ${pair.dominant.primaryStat}/${pair.dominant.secondaryStat}`),
+      quoteBlock(pair.dominant.description),
+      `<b>${escapeHtml(pair.appeal.title)}</b>`,
+      wrapHtml(`${domainTitleRu(pair.appeal.domain)} · ${pair.appeal.primaryStat}/${pair.appeal.secondaryStat}`),
+      quoteBlock(pair.appeal.description)
     );
   }
 
-  lines.push(``, `<b>Открытые приёмы — ${nameB}:</b>`);
+  lines.push(``, `<b>Открытые приёмы — ${nameB}</b>`);
   for (const pair of announcedB.filter((p) => !p.isSealed)) {
     lines.push(
-      `• Пара B${pair.slotIndex + 1}: ⚔️ <b>${escapeHtml(pair.dominant.title)}</b> (${domainTitleRu(pair.dominant.domain)}, ${pair.dominant.primaryStat}/${pair.dominant.secondaryStat}) · 🛡 <b>${escapeHtml(pair.appeal.title)}</b> (${domainTitleRu(pair.appeal.domain)}, ${pair.appeal.primaryStat}/${pair.appeal.secondaryStat})`
+      wrapHtml(`Пара B${pair.slotIndex + 1}`),
+      `<b>${escapeHtml(pair.dominant.title)}</b>`,
+      wrapHtml(`${domainTitleRu(pair.dominant.domain)} · ${pair.dominant.primaryStat}/${pair.dominant.secondaryStat}`),
+      quoteBlock(pair.dominant.description),
+      `<b>${escapeHtml(pair.appeal.title)}</b>`,
+      wrapHtml(`${domainTitleRu(pair.appeal.domain)} · ${pair.appeal.primaryStat}/${pair.appeal.secondaryStat}`),
+      quoteBlock(pair.appeal.description)
     );
   }
 
@@ -530,10 +655,10 @@ export function formatDisputeAnnounceNotification(card: DisputeCardView): string
             : s.heroId === heroB?.id
               ? heroB?.name
               : s.heroId;
-        return `${escapeHtml(heroName ?? s.heroId)} · +${s.appliedBonus}% ко всем ударам и щитам`;
+        return `${heroName ?? s.heroId} · +${s.appliedBonus}% ко всем ударам и щитам`;
       });
     if (shifts.length > 0) {
-      lines.push(``, `🗳 Поддержка зала: ${shifts.join(", ")}`);
+      lines.push(``, `<b>Поддержка зала</b>`, ...shifts.map((shift) => wrapHtml(shift)));
     }
   }
 
@@ -544,18 +669,16 @@ export function formatDisputeAnnounceNotification(card: DisputeCardView): string
 export function formatDisputeResultTeaser(card: DisputeCardView): string {
   const { dispute } = card;
   const { stage, nameA, nameB } = disputePairLabel(card);
-  const safeA = escapeHtml(nameA);
-  const safeB = escapeHtml(nameB);
   const winnerLine =
     dispute.winnerSide === "A"
-      ? `Победитель: <b>${safeA}</b>`
+      ? `Победитель: <b>${escapeHtml(nameA)}</b>`
       : dispute.winnerSide === "B"
-        ? `Победитель: <b>${safeB}</b>`
+        ? `Победитель: <b>${escapeHtml(nameB)}</b>`
         : `Исход: <b>ничья</b>`;
 
   return [
     `⚔️ <b>Итог · ${escapeHtml(stage)}</b>`,
-    `<b>${safeA}</b>  ${dispute.acclaimA ?? 0} : ${dispute.acclaimB ?? 0}  <b>${safeB}</b>`,
+    `<b>${escapeHtml(nameA)}</b>  ${dispute.acclaimA ?? 0} : ${dispute.acclaimB ?? 0}  <b>${escapeHtml(nameB)}</b>`,
     winnerLine
   ].join("\n");
 }

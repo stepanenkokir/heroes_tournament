@@ -38,6 +38,16 @@ class FakeTelegramApi {
     showAlert?: boolean;
   }> = [];
 
+  public widgets: Array<{
+    chatId: number | string;
+    html: string;
+    replyMarkup?: ReplyMarkup;
+  }> = [];
+
+  public deletedMessageIds: number[] = [];
+
+  public failWidget = false;
+
   async sendMessage(params: {
     chatId: number | string;
     text: string;
@@ -60,6 +70,27 @@ class FakeTelegramApi {
   }): Promise<boolean> {
     this.editedMessages.push(params);
     return true;
+  }
+
+  async deleteMessage(params: { chatId: number | string; messageId: number }): Promise<boolean> {
+    this.deletedMessageIds.push(params.messageId);
+    return true;
+  }
+
+  async sendWidget(params: {
+    chatId: number | string;
+    html: string;
+    replyMarkup?: ReplyMarkup;
+  }): Promise<TelegramMessage> {
+    if (this.failWidget) {
+      throw new Error("widget rejected");
+    }
+    this.widgets.push(params);
+    return {
+      message_id: 100 + this.widgets.length,
+      chat: { id: Number(params.chatId) || 1, type: "private" },
+      date: Math.floor(Date.now() / 1000)
+    };
   }
 
   async answerCallbackQuery(params: {
@@ -117,7 +148,9 @@ describe("Telegram bot handlers, voting and notifications", () => {
         text: MENU_BUTTONS.tables
       }
     });
-    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Группа A · Турнирная таблица");
+    expect(fakeApi.widgets.at(-1)?.html).toContain("Группа A · Турнирная таблица");
+    expect(fakeApi.widgets.at(-1)?.html).toContain("<th>Слава</th>");
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Турнир Героев");
 
     await handleTelegramUpdate(bundle, api, {
       update_id: 3,
@@ -132,7 +165,8 @@ describe("Telegram bot handlers, voting and notifications", () => {
         data: "g:playoff"
       }
     });
-    expect(fakeApi.editedMessages.at(-1)?.text).toContain("Сетка плей-офф");
+    expect(fakeApi.deletedMessageIds).toContain(2);
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Сетка плей-офф");
 
     // 3. Hero description by choice
     await handleTelegramUpdate(bundle, api, {
@@ -349,5 +383,62 @@ describe("Telegram bot handlers, voting and notifications", () => {
       }
     });
     expect(fakeApi.sentMessages.at(-1)?.text).toContain("Стойкость");
+  });
+
+  it("opens the full table in a private widget and keeps the channel on text", async () => {
+    const bundle = createDbBundle(":memory:");
+    seedFullPortalDatabase(bundle, "2026-03-10");
+    const fakeApi = new FakeTelegramApi();
+    const api = fakeApi as unknown as TelegramApiClient;
+    const tgUser = { id: 42, is_bot: false, first_name: "Ася" };
+
+    await handleTelegramUpdate(
+      bundle,
+      api,
+      {
+        update_id: 1,
+        message: {
+          message_id: 1,
+          from: tgUser,
+          chat: { id: 42, type: "private" },
+          date: 1,
+          text: MENU_BUTTONS.tables
+        }
+      },
+      { siteUrl: "https://heroes.example" }
+    );
+
+    const button = fakeApi.widgets.at(-1)?.replyMarkup;
+    const flat =
+      button && "inline_keyboard" in button ? button.inline_keyboard.flat() : [];
+    expect(flat.some((item) => item.web_app?.url === "https://heroes.example/tg")).toBe(true);
+
+    fakeApi.failWidget = true;
+    await handleTelegramUpdate(bundle, api, {
+      update_id: 2,
+      callback_query: {
+        id: "cb-group",
+        from: tgUser,
+        message: { message_id: 101, chat: { id: 42, type: "private" }, date: 2 },
+        data: "g:B"
+      }
+    });
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("Группа B · Турнирная таблица");
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("<pre>");
+
+    fakeApi.failWidget = false;
+    const before = fakeApi.widgets.length;
+    await handleTelegramUpdate(bundle, api, {
+      update_id: 3,
+      callback_query: {
+        id: "cb-channel",
+        from: tgUser,
+        message: { message_id: 50, chat: { id: -100, type: "channel" }, date: 3 },
+        data: "g:A"
+      }
+    });
+    expect(fakeApi.widgets.length).toBe(before);
+    expect(fakeApi.sentMessages.at(-1)?.text).toContain("<pre>");
+    bundle.sqlite.close();
   });
 });

@@ -18,6 +18,7 @@ import {
   domainTitleRu,
   escapeHtml,
   decodeDisputeStartPayload,
+  appendPortalButton,
   formatBillboard,
   formatGroupTable,
   formatHeroDetail,
@@ -27,8 +28,10 @@ import {
   formatRatingsLeaderboard,
   formatWelcomeMessage,
   MAIN_REPLY_KEYBOARD,
-  MENU_BUTTONS
+  MENU_BUTTONS,
+  wrapHtml
 } from "./formatters";
+import { deliverRichMessage } from "./deliver";
 import {
   ensureTelegramSubscriber,
   toggleSubscriberNotifications
@@ -124,7 +127,9 @@ function buildVoteDisputeListView(
     const votedBadge = existingVote ? " ✅ ваш голос учтён" : "";
 
     lines.push(
-      `${idx + 1}. ${card.dispute.scheduledDate} · ${escapeHtml(stage)}: <b>${escapeHtml(nameA)} — ${escapeHtml(nameB)}</b> (голосов: ${card.liveBallotsCount})${votedBadge}`
+      wrapHtml(`${idx + 1}. ${card.dispute.scheduledDate} · ${stage}`),
+      `<b>${wrapHtml(`${nameA} — ${nameB}`)}</b>`,
+      wrapHtml(`голосов: ${card.liveBallotsCount}${votedBadge}`)
     );
 
     buttons.push([
@@ -153,8 +158,12 @@ function buildVoteHeroStepView(card: DisputeCardView): {
     `<b>🗳 За кого кричит зал?</b>`,
     `${escapeHtml(stage)} · ${card.dispute.scheduledDate}`,
     ``,
-    `Сторона A: <b>${escapeHtml(heroA.name)}</b> (рейтинг ${heroA.currentRating}) — <i>${escapeHtml(heroA.epithet)}</i>`,
-    `Сторона B: <b>${escapeHtml(heroB.name)}</b> (рейтинг ${heroB.currentRating}) — <i>${escapeHtml(heroB.epithet)}</i>`,
+    `<b>${wrapHtml(heroA.name)}</b>`,
+    wrapHtml(`рейтинг ${heroA.currentRating}`),
+    `<i>${wrapHtml(heroA.epithet)}</i>`,
+    `<b>${wrapHtml(heroB.name)}</b>`,
+    wrapHtml(`рейтинг ${heroB.currentRating}`),
+    `<i>${wrapHtml(heroB.epithet)}</i>`,
     ``,
     `Жми на героя, за которого болеешь! Если зал выберет его — все его удары и щиты станут крепче на 2–6%.`
   ];
@@ -171,23 +180,40 @@ function buildVoteHeroStepView(card: DisputeCardView): {
   };
 }
 
+export interface BotHandlerOptions {
+  siteUrl?: string | null;
+}
+
 export async function handleTelegramUpdate(
   bundle: AppDbBundle,
   api: TelegramApiClient,
-  update: TelegramUpdate
+  update: TelegramUpdate,
+  options: BotHandlerOptions = {}
 ): Promise<void> {
   if (update.message) {
-    await handleIncomingMessage(bundle, api, update.message);
+    await handleIncomingMessage(bundle, api, update.message, options);
   } else if (update.callback_query) {
-    await handleCallbackQuery(bundle, api, update.callback_query);
+    await handleCallbackQuery(bundle, api, update.callback_query, options);
   }
+}
+
+function openButton(
+  markup: InlineKeyboardMarkup,
+  label: string,
+  path: string,
+  siteUrl: string | null | undefined,
+  chatType: TelegramMessage["chat"]["type"]
+): InlineKeyboardMarkup {
+  return appendPortalButton(markup, label, path, siteUrl, chatType === "private");
 }
 
 async function sendDisputeDetail(
   bundle: AppDbBundle,
   api: TelegramApiClient,
   chatId: number | string,
-  disputeId: string
+  disputeId: string,
+  siteUrl: string | null,
+  chatType: TelegramMessage["chat"]["type"]
 ): Promise<void> {
   const protocol = getDisputeProtocolView(disputeId, bundle);
   if (!protocol || !protocol.card.heroA || !protocol.card.heroB) {
@@ -202,16 +228,21 @@ async function sendDisputeDetail(
   await api.sendMessage({
     chatId,
     text: formatOpenedDispute(protocol),
-    replyMarkup: {
-      inline_keyboard: [[{ text: "📣 К афише", callback_data: "v:billboard" }]]
-    }
+    replyMarkup: openButton(
+      { inline_keyboard: [[{ text: "📣 К афише", callback_data: "v:billboard" }]] },
+      "Открыть",
+      `/disputes/${encodeURIComponent(disputeId)}`,
+      siteUrl,
+      chatType
+    )
   });
 }
 
 async function handleIncomingMessage(
   bundle: AppDbBundle,
   api: TelegramApiClient,
-  message: TelegramMessage
+  message: TelegramMessage,
+  options: BotHandlerOptions
 ): Promise<void> {
   if (message.chat.type !== "private" || !message.text) {
     return;
@@ -236,7 +267,7 @@ async function handleIncomingMessage(
     const payload = text.match(/^\/start(?:@\w+)?(?:\s+(\S+))?/)?.[1] ?? "";
     const disputeId = payload ? decodeDisputeStartPayload(payload) : null;
     if (disputeId) {
-      await sendDisputeDetail(bundle, api, chatId, disputeId);
+      await sendDisputeDetail(bundle, api, chatId, disputeId, options.siteUrl ?? null, "private");
     }
     return;
   }
@@ -251,10 +282,19 @@ async function handleIncomingMessage(
       });
       return;
     }
-    await api.sendMessage({
+    const table = formatGroupTable(view, "A");
+    await deliverRichMessage(api, {
       chatId,
-      text: formatGroupTable(view, "A"),
-      replyMarkup: buildTablesInlineKeyboard("A")
+      chatType: "private",
+      text: table.text,
+      widgetHtml: table.widgetHtml,
+      replyMarkup: openButton(
+        buildTablesInlineKeyboard("A"),
+        "Полная таблица",
+        "/tg",
+        options.siteUrl,
+        "private"
+      )
     });
     return;
   }
@@ -295,7 +335,13 @@ async function handleIncomingMessage(
           await api.sendMessage({
             chatId,
             text: detail.text,
-            replyMarkup: detail.replyMarkup
+            replyMarkup: openButton(
+              detail.replyMarkup,
+              "Открыть",
+              `/heroes/${match.slug}`,
+              options.siteUrl,
+              "private"
+            )
           });
           return;
         }
@@ -313,10 +359,22 @@ async function handleIncomingMessage(
 
   if (text === "/ratings" || text === MENU_BUTTONS.ratings) {
     const leaderboard = getRatingsLeaderboardView(bundle);
-    await api.sendMessage({
+    const ratings = formatRatingsLeaderboard(leaderboard.rows, leaderboard.verification);
+    const ratingsKeyboard = options.siteUrl
+      ? openButton(
+          { inline_keyboard: [] },
+          "Полная таблица",
+          "/ratings",
+          options.siteUrl,
+          "private"
+        )
+      : MAIN_REPLY_KEYBOARD;
+    await deliverRichMessage(api, {
       chatId,
-      text: formatRatingsLeaderboard(leaderboard.rows, leaderboard.verification),
-      replyMarkup: MAIN_REPLY_KEYBOARD
+      chatType: "private",
+      text: ratings.text,
+      widgetHtml: ratings.widgetHtml,
+      replyMarkup: ratingsKeyboard
     });
     return;
   }
@@ -352,7 +410,8 @@ async function handleIncomingMessage(
 async function handleCallbackQuery(
   bundle: AppDbBundle,
   api: TelegramApiClient,
-  query: TelegramCallbackQuery
+  query: TelegramCallbackQuery,
+  options: BotHandlerOptions
 ): Promise<void> {
   const data = query.data ?? "";
   const message = query.message;
@@ -376,16 +435,32 @@ async function handleCallbackQuery(
         });
         return;
       }
-      const text =
-        code === "playoff"
-          ? formatPlayoffBracket(view)
-          : formatGroupTable(view, code);
-      await api.editMessageText({
-        chatId,
-        messageId,
-        text,
-        replyMarkup: buildTablesInlineKeyboard(code)
-      });
+      const keyboard = openButton(
+        buildTablesInlineKeyboard(code),
+        "Полная таблица",
+        "/tg",
+        options.siteUrl,
+        message.chat.type
+      );
+      if (code === "playoff") {
+        await deliverRichMessage(api, {
+          chatId,
+          chatType: message.chat.type,
+          text: formatPlayoffBracket(view),
+          replyMarkup: keyboard,
+          replaceMessageId: messageId
+        });
+      } else {
+        const table = formatGroupTable(view, code);
+        await deliverRichMessage(api, {
+          chatId,
+          chatType: message.chat.type,
+          text: table.text,
+          widgetHtml: table.widgetHtml,
+          replyMarkup: keyboard,
+          replaceMessageId: messageId
+        });
+      }
       await api.answerCallbackQuery({ callbackQueryId: query.id });
       return;
     }
@@ -428,7 +503,13 @@ async function handleCallbackQuery(
         chatId,
         messageId,
         text: detail.text,
-        replyMarkup: detail.replyMarkup
+        replyMarkup: openButton(
+          detail.replyMarkup,
+          "Открыть",
+          `/heroes/${profile.hero.slug}`,
+          options.siteUrl,
+          message.chat.type
+        )
       });
       await api.answerCallbackQuery({ callbackQueryId: query.id });
       return;
@@ -436,7 +517,14 @@ async function handleCallbackQuery(
 
     if (data.startsWith("x:")) {
       const disputeId = data.slice(2);
-      await sendDisputeDetail(bundle, api, chatId, disputeId);
+      await sendDisputeDetail(
+        bundle,
+        api,
+        chatId,
+        disputeId,
+        options.siteUrl ?? null,
+        message.chat.type
+      );
       await api.answerCallbackQuery({ callbackQueryId: query.id });
       return;
     }

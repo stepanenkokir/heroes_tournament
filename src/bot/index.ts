@@ -46,6 +46,15 @@ async function runBot(): Promise<void> {
     console.warn(`[bot] Не удалось прочитать имя бота: ${msg}`);
   }
 
+  if (config.siteUrl) {
+    try {
+      await api.setChatMenuButton(`${config.siteUrl}/tg`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[bot] Не удалось поставить кнопку меню Mini App: ${msg}`);
+    }
+  }
+
   console.log(
     `[bot] Telegram-бот запущен (БД: ${dbPath}, канал: ${config.channelId ?? "не задан, только личные чаты"}).`
   );
@@ -91,7 +100,7 @@ async function runBot(): Promise<void> {
       const updates = await api.getUpdates(offset, config.pollTimeoutSec);
       for (const update of updates) {
         offset = update.update_id + 1;
-        await handleTelegramUpdate(bundle, api, update);
+        await handleTelegramUpdate(bundle, api, update, { siteUrl: config.siteUrl });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
