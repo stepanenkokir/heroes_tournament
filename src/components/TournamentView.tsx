@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatLocaleDate } from "@/db/dates";
 import type { TournamentFullView } from "@/db/queries";
 import { getMessages } from "@/i18n/dictionaries";
@@ -74,6 +74,18 @@ export function TournamentView({ data, allTournaments }: TournamentViewProps) {
   const visibleDays =
     selectedDayOffset === "all" ? days : days.filter((day) => day.dayOffset === selectedDayOffset);
   const editions = allTournaments.map((item) => localizeTournament(item, locale));
+  const activeEditionRef = useRef<HTMLAnchorElement>(null);
+
+  useLayoutEffect(() => {
+    const pill = activeEditionRef.current;
+    const scroller = pill?.parentElement;
+    if (!pill || !scroller || document.documentElement.dataset.shell !== "telegram") {
+      return;
+    }
+    const scrollerBox = scroller.getBoundingClientRect();
+    const pillBox = pill.getBoundingClientRect();
+    scroller.scrollLeft += pillBox.right - scrollerBox.right + 8;
+  }, [tournament.slug]);
   const themeKey =
     data.tournament.fieldKind === "theme" && data.tournament.themeId
       ? (data.tournament.themeId as keyof typeof messages.themes)
@@ -92,6 +104,7 @@ export function TournamentView({ data, allTournaments }: TournamentViewProps) {
                 <Link
                   key={item.slug}
                   href={href}
+                  ref={isCurrent ? activeEditionRef : undefined}
                   className={`edition-pill ${isCurrent ? "edition-pill--active" : ""}`}
                 >
                   <span>{formatEdition(item.editionNumber, locale)}</span>
