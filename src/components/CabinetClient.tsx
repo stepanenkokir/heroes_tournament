@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { PublicAuthOptions } from "@/auth/config";
 import type { DisputeCardView, getCabinetView } from "@/db/queries";
 import { getMessages } from "@/i18n/dictionaries";
 import { fill } from "@/i18n/locale";
@@ -14,15 +15,15 @@ type CabinetViewData = ReturnType<typeof getCabinetView>;
 interface CabinetClientProps {
   cabinet: CabinetViewData;
   openDisputes: DisputeCardView[];
+  auth: PublicAuthOptions;
+  authFailed: boolean;
 }
 
-export function CabinetClient({ cabinet, openDisputes }: CabinetClientProps) {
+export function CabinetClient({ cabinet, openDisputes, auth, authFailed }: CabinetClientProps) {
   const locale = useLocale();
   const messages = getMessages(locale);
   const router = useRouter();
 
-  const [handleInput, setHandleInput] = useState("reader_polemic");
-  const [displayNameInput, setDisplayNameInput] = useState("Секундант Трибунала");
   const [authLoading, setAuthLoading] = useState(false);
 
   const [proposalKind, setProposalKind] = useState<"hero" | "skill">("hero");
@@ -35,25 +36,6 @@ export function CabinetClient({ cabinet, openDisputes }: CabinetClientProps) {
   const [pdChecked, setPdChecked] = useState(false);
   const [licChecked, setLicChecked] = useState(false);
   const [proposalMsg, setProposalMsg] = useState<string | null>(null);
-
-  const handleOAuth = async (provider: "telegram" | "google" | "vk") => {
-    setAuthLoading(true);
-    try {
-      await fetch("/api/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "login",
-          provider,
-          handle: handleInput,
-          displayName: displayNameInput
-        })
-      });
-      router.refresh();
-    } finally {
-      setAuthLoading(false);
-    }
-  };
 
   const handleLogout = async () => {
     setAuthLoading(true);
@@ -140,68 +122,41 @@ export function CabinetClient({ cabinet, openDisputes }: CabinetClientProps) {
           <p style={{ color: "var(--ink-soft)", fontSize: "0.88rem", marginBottom: "0.9rem" }}>
             {messages.cabinet.oauthLead}
           </p>
+          {authFailed ? (
+            <p style={{ color: "var(--cinnabar)", fontSize: "0.88rem", marginBottom: "0.9rem" }}>
+              {messages.cabinet.authError}
+            </p>
+          ) : null}
 
-          <div
-            style={{
-              display: "grid",
-              gap: "0.75rem",
-              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-              marginBottom: "0.9rem"
-            }}
-          >
-            <input
-              type="text"
-              value={handleInput}
-              onChange={(e) => setHandleInput(e.target.value)}
-              placeholder="@handle / email"
-              style={{
-                padding: "0.5rem 0.7rem",
-                borderRadius: "6px",
-                border: "1px solid var(--border-warm)",
-                background: "var(--parchment-bright)",
-                color: "var(--ink)"
-              }}
-            />
-            <input
-              type="text"
-              value={displayNameInput}
-              onChange={(e) => setDisplayNameInput(e.target.value)}
-              placeholder="Имя секунданта"
-              style={{
-                padding: "0.5rem 0.7rem",
-                borderRadius: "6px",
-                border: "1px solid var(--border-warm)",
-                background: "var(--parchment-bright)",
-                color: "var(--ink)"
-              }}
-            />
-          </div>
-
-          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={authLoading}
-              onClick={() => handleOAuth("telegram")}
-            >
-              {messages.cabinet.connectTelegram}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={authLoading}
-              onClick={() => handleOAuth("google")}
-            >
-              {messages.cabinet.connectGoogle}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={authLoading}
-              onClick={() => handleOAuth("vk")}
-            >
-              {messages.cabinet.connectVk}
-            </button>
+          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+            {auth.telegramBotUsername && auth.telegramAuthUrl ? (
+              <TelegramLoginButton
+                username={auth.telegramBotUsername}
+                authUrl={auth.telegramAuthUrl}
+              />
+            ) : (
+              <button type="button" className="btn-primary" disabled title={messages.cabinet.providerUnavailable}>
+                {messages.cabinet.connectTelegram}
+              </button>
+            )}
+            {auth.googleEnabled ? (
+              <a className="btn-secondary" href="/api/auth/google">
+                {messages.cabinet.connectGoogle}
+              </a>
+            ) : (
+              <button type="button" className="btn-secondary" disabled title={messages.cabinet.providerUnavailable}>
+                {messages.cabinet.connectGoogle}
+              </button>
+            )}
+            {auth.vkEnabled ? (
+              <a className="btn-secondary" href="/api/auth/vk">
+                {messages.cabinet.connectVk}
+              </a>
+            ) : (
+              <button type="button" className="btn-secondary" disabled title={messages.cabinet.providerUnavailable}>
+                {messages.cabinet.connectVk}
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -470,4 +425,29 @@ export function CabinetClient({ cabinet, openDisputes }: CabinetClientProps) {
       ) : null}
     </div>
   );
+}
+
+function TelegramLoginButton({ username, authUrl }: { username: string; authUrl: string }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) {
+      return;
+    }
+    host.replaceChildren();
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = "https://telegram.org/js/telegram-widget.js?22";
+    script.setAttribute("data-telegram-login", username);
+    script.setAttribute("data-size", "large");
+    script.setAttribute("data-auth-url", authUrl);
+    script.setAttribute("data-request-access", "write");
+    host.appendChild(script);
+    return () => {
+      host.replaceChildren();
+    };
+  }, [username, authUrl]);
+
+  return <div ref={hostRef} />;
 }

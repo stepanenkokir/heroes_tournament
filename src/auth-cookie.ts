@@ -2,6 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const USER_COOKIE = "ht-user-id";
 
+export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 180;
+
 const SESSION_SECRET =
   process.env.HT_SESSION_SECRET ?? "heroes-tournament-local-hmac-secret-v1";
 

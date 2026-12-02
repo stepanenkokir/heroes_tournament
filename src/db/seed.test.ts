@@ -1,4 +1,8 @@
+import Database from "better-sqlite3";
 import { asc, eq } from "drizzle-orm";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HERO_BY_ID, simulateDispute, type DisputeAnnouncement, type HeroDefinition, type HeroSkill } from "../domain/index.js";
 import { createDbBundle } from "./client.js";
@@ -28,6 +32,35 @@ import {
   tournamentsTable,
   usersTable
 } from "./schema.js";
+
+describe("Миграция skill_lessons", () => {
+  it("пересоздаёт таблицу без skill_id, чтобы портал мог её прочитать", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heroes-skill-lessons-"));
+    const dbPath = path.join(dir, "portal.db");
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE skill_lessons (
+        id TEXT PRIMARY KEY,
+        dispute_id TEXT NOT NULL,
+        hero_id TEXT NOT NULL,
+        stat_kind TEXT NOT NULL,
+        value_before INTEGER NOT NULL,
+        value_after INTEGER NOT NULL
+      );
+      CREATE INDEX idx_skill_lessons_skill ON skill_lessons(hero_id);
+      INSERT INTO skill_lessons (id, dispute_id, hero_id, stat_kind, value_before, value_after)
+      VALUES ('old-lesson', 'old-dispute', 'old-hero', 'primary', 40, 42);
+    `);
+    legacy.close();
+
+    const bundle = createDbBundle(dbPath);
+    const columns = bundle.sqlite.pragma("table_info(skill_lessons)") as Array<{ name: string }>;
+    expect(columns.map((column) => column.name)).toContain("skill_id");
+    expect(bundle.db.select().from(skillLessonsTable).all()).toEqual([]);
+    bundle.sqlite.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
 
 describe("Сидирование 10 архивных кубков, текущего XI кубка, голосования и ежедневный переход", () => {
   it("воспроизводит идентичные протоколы и рейтинги при повторном прогоне сида", () => {
