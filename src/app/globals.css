@@ -293,6 +293,16 @@ a {
   padding: 2rem 1.5rem 4rem;
 }
 
+html[data-shell="telegram"] .site-header,
+html[data-shell="telegram"] .site-footer {
+  display: none;
+}
+
+html[data-shell="telegram"] .site-main {
+  padding-top: calc(1rem + var(--tg-content-safe-area-inset-top, 0px));
+  padding-bottom: calc(1.5rem + var(--tg-content-safe-area-inset-bottom, 0px));
+}
+
 .site-footer {
   border-top: 1px solid var(--border-warm);
   background: var(--footer-bg);

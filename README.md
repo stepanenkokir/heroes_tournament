@@ -78,7 +78,7 @@ Features available in direct chat and via persistent menu buttons:
 - **Heroes (`/heroes` or `/hero <name>`)** — paginated catalog of all 50 heroes with full cards (origin, epithet, Elo, record, five dominants, and five appeals).
 - **Ratings (`/ratings`)** — top Elo leaderboard and ledger verification status.
 - **Vote (`/vote`)** — one-click crowd cheer (`dispute → hero`) written directly via `castDisputeBallot` for the linked Telegram account (`upsertOAuthUser`). The leading hero receives a `+2%..+6%` crowd boost to all strikes and shields.
-- **Notifications (`/notify`)** — toggle personal notifications on or off. Every minute the bot runs `syncPortalTimeline` and broadcasts newly completed battle results and newly announced battles to `TELEGRAM_CHANNEL_ID` and subscribed users, recording sent items in `telegram_outbound` to prevent duplicates.
+- **Notifications (`/notify`)** — toggle personal notifications on or off. Every minute the bot runs `syncPortalTimeline`. The channel and subscribed chats receive a short scoreline or a short “today” line, with a button that opens the full protocol in the bot. Group-stage matches of one day go out at 10:00, 13:00, 16:00, and 19:00 Europe/Moscow (one match per slot, previous result together with the new announcement). A single knockout match goes out at 12:00. If several slots are already overdue, only the next one is posted, and the following overdue slot waits 45 minutes. Sent items are stored in `telegram_outbound`. Set `PUBLIC_SITE_URL` to add a site button pointing at `/disputes/<id>`.
 
 ## Sign-in
 

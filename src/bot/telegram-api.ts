@@ -34,9 +34,15 @@ export interface TelegramUpdate {
   callback_query?: TelegramCallbackQuery;
 }
 
+export interface WebAppInfo {
+  url: string;
+}
+
 export interface InlineKeyboardButton {
   text: string;
-  callback_data: string;
+  callback_data?: string;
+  url?: string;
+  web_app?: WebAppInfo;
 }
 
 export interface InlineKeyboardMarkup {
@@ -85,6 +91,10 @@ export class TelegramApiClient {
     return data.result;
   }
 
+  async getMe(): Promise<TelegramUser> {
+    return this.call<TelegramUser>("getMe");
+  }
+
   async deleteWebhook(): Promise<boolean> {
     return this.call<boolean>("deleteWebhook", { drop_pending_updates: false });
   }
@@ -93,6 +103,38 @@ export class TelegramApiClient {
     commands: Array<{ command: string; description: string }>
   ): Promise<boolean> {
     return this.call<boolean>("setMyCommands", { commands });
+  }
+
+  async setChatMenuButton(webAppUrl: string): Promise<boolean> {
+    return this.call<boolean>("setChatMenuButton", {
+      menu_button: {
+        type: "web_app",
+        text: "Турнир",
+        web_app: { url: webAppUrl }
+      }
+    });
+  }
+
+  async deleteMessage(params: {
+    chatId: number | string;
+    messageId: number;
+  }): Promise<boolean> {
+    return this.call<boolean>("deleteMessage", {
+      chat_id: params.chatId,
+      message_id: params.messageId
+    });
+  }
+
+  async sendWidget(params: {
+    chatId: number | string;
+    html: string;
+    replyMarkup?: ReplyMarkup;
+  }): Promise<TelegramMessage> {
+    return this.call<TelegramMessage>("sendWidget", {
+      chat_id: params.chatId,
+      html: params.html,
+      ...(params.replyMarkup ? { reply_markup: params.replyMarkup } : {})
+    });
   }
 
   async getUpdates(offset: number, timeoutSec: number): Promise<TelegramUpdate[]> {

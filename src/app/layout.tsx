@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Script from "next/script";
 import { cookies } from "next/headers";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
+import { TelegramShell } from "@/components/TelegramShell";
 import { SiteNav } from "@/components/SiteNav";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { getMessages } from "@/i18n/dictionaries";
@@ -39,7 +41,12 @@ export default async function RootLayout({
 
   return (
     <html lang={locale} data-theme={theme}>
+      <Script src="https://telegram.org/js/telegram-web-app.js" strategy="beforeInteractive" />
+      <Script id="ht-telegram-shell" strategy="beforeInteractive">
+        {`try{var app=window.Telegram&&window.Telegram.WebApp;if(app&&app.platform&&app.platform!=="unknown"){document.documentElement.dataset.shell="telegram";}}catch(e){}`}
+      </Script>
       <body>
+        <TelegramShell />
         <LocaleProvider locale={locale}>
           <header className="site-header">
             <div className="site-header__inner">
