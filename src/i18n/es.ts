@@ -314,6 +314,8 @@ export const es: Messages = {
     oauthTitle: "Entrada rápida sin contraseñas raras",
     oauthLead:
       "Entra con Telegram, Google o VK ID para guardar tus puntos y medallas.",
+    authError: "No se pudo entrar. Inténtalo de nuevo.",
+    providerUnavailable: "Este acceso todavía no está configurado.",
     connectTelegram: "Entrar con Telegram",
     connectGoogle: "Entrar con Google",
     connectVk: "Entrar con VK ID",

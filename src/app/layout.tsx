@@ -4,6 +4,7 @@ import Script from "next/script";
 import { cookies } from "next/headers";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { TelegramShell } from "@/components/TelegramShell";
+import { SiteNav } from "@/components/SiteNav";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { getMessages } from "@/i18n/dictionaries";
 import { LocaleProvider } from "@/i18n/locale-context";
@@ -65,7 +66,6 @@ export default async function RootLayout({
 }>) {
   const locale = await getLocale();
   const nextPath = await getRequestPath();
-  const pathname = nextPath.split("?")[0] ?? "/";
   const messages = getMessages(locale);
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   const appearance = (
@@ -81,29 +81,12 @@ export default async function RootLayout({
   );
 
   const navItems = [
-    { href: "/", label: messages.nav.today, current: pathname === "/" },
-    {
-      href: "/tournament",
-      label: messages.nav.current,
-      current: pathname === "/tournament",
-      accent: true
-    },
-    {
-      href: "/tournaments",
-      label: messages.nav.archive,
-      current: pathname === "/tournaments" || pathname.startsWith("/tournaments/")
-    },
-    {
-      href: "/ratings",
-      label: messages.nav.ratings,
-      current: pathname === "/ratings" || pathname.startsWith("/heroes/")
-    },
-    {
-      href: "/cabinet",
-      label: messages.nav.cabinet,
-      current: pathname === "/cabinet"
-    },
-    { href: "/rules", label: messages.nav.rules, current: pathname === "/rules" }
+    { href: "/", label: messages.nav.today },
+    { href: "/tournament", label: messages.nav.current, accent: true },
+    { href: "/tournaments", label: messages.nav.archive },
+    { href: "/ratings", label: messages.nav.ratings, also: ["/heroes"] },
+    { href: "/cabinet", label: messages.nav.cabinet },
+    { href: "/rules", label: messages.nav.rules }
   ];
 
   return (
@@ -129,6 +112,7 @@ export default async function RootLayout({
               </Link>
 
               <div className="site-header__tools">
+<<<<<<< HEAD
                 {appearance}
                 <nav className="site-nav" aria-label={messages.nav.aria}>
                   {navItems.map((item) => (
@@ -144,6 +128,16 @@ export default async function RootLayout({
                     </Link>
                   ))}
                 </nav>
+=======
+                <ThemeSwitcher
+                  theme={theme}
+                  label={messages.theme.label}
+                  lightLabel={messages.theme.light}
+                  darkLabel={messages.theme.dark}
+                />
+                <LocaleSwitcher locale={locale} nextPath={nextPath} />
+                <SiteNav items={navItems} ariaLabel={messages.nav.aria} />
+>>>>>>> main
               </div>
             </div>
           </header>

@@ -80,6 +80,20 @@ Features available in direct chat and via persistent menu buttons:
 - **Vote (`/vote`)** — one-click crowd cheer (`dispute → hero`) written directly via `castDisputeBallot` for the linked Telegram account (`upsertOAuthUser`). The leading hero receives a `+2%..+6%` crowd boost to all strikes and shields.
 - **Notifications (`/notify`)** — toggle personal notifications on or off. Every minute the bot runs `syncPortalTimeline`. The channel and subscribed chats receive a short scoreline or a short “today” line, with a button that opens the full protocol in the bot. Group-stage matches of one day go out at 10:00, 13:00, 16:00, and 19:00 Europe/Moscow (one match per slot, previous result together with the new announcement). A single knockout match goes out at 12:00. If several slots are already overdue, only the next one is posted, and the following overdue slot waits 45 minutes. Sent items are stored in `telegram_outbound`. Set `PUBLIC_SITE_URL` to add a site button pointing at `/disputes/<id>`.
 
+## Sign-in
+
+The cabinet does not ask for a password. Each button proves identity with the provider, then `upsertOAuthUser` writes `oauth_accounts` and sets the signed `ht-user-id` cookie. Provider tokens are not stored.
+
+Set `HT_PUBLIC_ORIGIN` to the exact site origin (`http://localhost:3000` or the public `https` origin). A provider stays disabled until its keys are present.
+
+| Provider | What to configure |
+| --- | --- |
+| Telegram | `TELEGRAM_BOT_KEY`, `TELEGRAM_BOT_USERNAME`, and `/setdomain` in BotFather for that origin. The widget posts a signed payload to `{origin}/api/auth/telegram`. The account id is the numeric Telegram user id, the same id the bot uses, so a vote in chat and a vote on the site belong to one fan. |
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and redirect URI `{origin}/api/auth/google/callback`. |
+| VK ID | `VK_CLIENT_ID` and redirect URI `{origin}/api/auth/vk/callback`. Set `VK_CLIENT_SECRET` only when the VK ID app requires it. |
+
+A provider that is not linked yet is attached to the current session. A provider that already belongs to someone signs in as that fan and does not merge two existing users.
+
 ## Pages
 
 | Route | Content |
@@ -91,7 +105,7 @@ Features available in direct chat and via persistent menu buttons:
 | `/heroes/[slug]` | Hero, five dominants, five appeals, record |
 | `/disputes/[id]` | Full protocol: exchanges, acclaim, retention, Elo delta |
 | `/ratings` | Running Elo table and the proof ledger |
-| `/cabinet` | OAuth sign-in, crowd ballots, reputation, achievements, and seasonal proposal form |
+| `/cabinet` | Telegram, Google, and VK ID sign-in, crowd ballots, reputation, achievements, and seasonal proposal form |
 | `/rules` | Formula, domain ring, tournament format, public-domain & legal policy |
 
 Locale is chosen from the `ht-locale` cookie, then `Accept-Language`, then Russian. The language switch posts to `POST /api/locale`.
