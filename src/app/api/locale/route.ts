@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { publicAppUrl } from "@/auth/config";
 import { LOCALE_COOKIE, parseLocale } from "@/i18n/locale";
 
 function safeNextPath(value: FormDataEntryValue | null): string {
@@ -12,12 +11,7 @@ function safeNextPath(value: FormDataEntryValue | null): string {
   return value;
 }
 
-export async function POST(request: Request) {
-  const form = await request.formData();
-  const rawLocale = form.get("locale");
-  const locale = parseLocale(typeof rawLocale === "string" ? rawLocale : null);
-  const destination = publicAppUrl(request, safeNextPath(form.get("next")));
-  const response = NextResponse.redirect(destination, 303);
+function withLocaleCookie(response: NextResponse, locale: ReturnType<typeof parseLocale>) {
   if (locale) {
     response.cookies.set(LOCALE_COOKIE, locale, {
       path: "/",
@@ -26,4 +20,24 @@ export async function POST(request: Request) {
     });
   }
   return response;
+}
+
+export async function POST(request: Request) {
+  const form = await request.formData();
+  const rawLocale = form.get("locale");
+  const locale = parseLocale(typeof rawLocale === "string" ? rawLocale : null);
+  const path = safeNextPath(form.get("next"));
+  const wantsJson = request.headers.get("accept")?.includes("application/json") ?? false;
+
+  // Stay on the origin the WebView already opened. An absolute redirect built from
+  // the internal listener (or HT_PUBLIC_ORIGIN=localhost) is unreachable from Telegram
+  // and surfaces as ERR_CONNECTION_REFUSED after the cookie has already been stored.
+  const response = wantsJson
+    ? NextResponse.json({ ok: true, locale })
+    : new NextResponse(null, {
+        status: 303,
+        headers: { Location: path }
+      });
+
+  return withLocaleCookie(response, locale);
 }

@@ -112,32 +112,8 @@ export default async function RootLayout({
               </Link>
 
               <div className="site-header__tools">
-<<<<<<< HEAD
                 {appearance}
-                <nav className="site-nav" aria-label={messages.nav.aria}>
-                  {navItems.map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={item.current ? "page" : undefined}
-                      className={`site-nav__link${item.accent ? " site-nav__link--accent" : ""}${
-                        item.current ? " site-nav__link--current" : ""
-                      }`}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-                </nav>
-=======
-                <ThemeSwitcher
-                  theme={theme}
-                  label={messages.theme.label}
-                  lightLabel={messages.theme.light}
-                  darkLabel={messages.theme.dark}
-                />
-                <LocaleSwitcher locale={locale} nextPath={nextPath} />
                 <SiteNav items={navItems} ariaLabel={messages.nav.aria} />
->>>>>>> main
               </div>
             </div>
           </header>
